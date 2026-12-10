@@ -34,31 +34,57 @@ func (b *Bot) onAddedToGroup(c tele.Context) error {
 }
 
 func (b *Bot) sendWelcome(chatID int64) error {
-	text := "♟ <b>Шахматная лига команды</b>\n\n" +
-		"1. Привяжи ник на Lichess: <code>/setnick ТвойНик</code>\n" +
-		"2. Нажми <code>/play</code> — открытый вызов, случайный коллега или выбор соперника в 1 тап\n" +
-		"3. Играете на Lichess — бот сам фиксирует итог, считает ELO, Корону 👑 и Пояс 🥋\n\n" +
-		"Офисные партии на доске: <code>/result</code> · импорт с Lichess: <code>/game ссылка</code>"
-	_, err := b.quiet(chatID, text)
+	text := "♟ <b>Шахматная лига</b>\n\n" +
+		"1. <code>/setnick ник [Имя]</code> — привязать Lichess\n" +
+		"2. <code>/play</code> — вызов коллеге, открытый или случайный\n" +
+		"3. Играете на Lichess — ELO, Корона 👑 и Пояс 🥋 считаются сами"
+	mk := &tele.ReplyMarkup{}
+	mk.Inline(mk.Row(
+		styled(mk.Data("♟ Сыграть", cbQuickPlay), stylePrimary),
+		mk.Data("🏆 Рейтинг", cbQuickRate),
+	))
+	_, err := b.quiet(chatID, text, mk)
+	return err
+}
+
+func (b *Bot) onQuickPlayCB(c tele.Context) error {
+	chat, ok := b.requireGroup(c)
+	if !ok {
+		return c.Respond()
+	}
+	caller, ok := b.requireRegisteredPlayer(c, chat.ChatID, realSender(c))
+	if !ok {
+		return nil
+	}
+	tcCode := chat.DefaultTC
+	if _, valid := domain.ParseTimeControl(tcCode); !valid {
+		tcCode = domain.DefaultTimeControl.Code
+	}
+	text, mk := b.buildPlayHub(chat.ChatID, caller.ID, tcCode, false)
+	_ = c.Respond()
+	_, err := b.tb.Send(tele.ChatID(chat.ChatID), text, mk, tele.NoPreview)
+	return err
+}
+
+func (b *Bot) onQuickRateCB(c tele.Context) error {
+	chat, ok := b.requireGroup(c)
+	if !ok {
+		return c.Respond()
+	}
+	text, mk := b.buildStatsView(chat.ChatID, "rating", 0)
+	_ = c.Respond()
+	_, err := b.tb.Send(tele.ChatID(chat.ChatID), text, mk, tele.NoPreview)
 	return err
 }
 
 func (b *Bot) onHelp(c tele.Context) error {
-	text := "♟ <b>Справка</b>\n\n" +
-		"<b>Играть</b>\n" +
-		"• <code>/setnick ник</code> — привязать свой Lichess (регистрирует в лиге)\n" +
-		"• <code>/play</code> — 1-tap хаб: открытый вызов, случайный соперник или конкретный коллега\n" +
-		"• <code>/play 10+0 @user</code> — мгновенный вызов (или ответь <code>/play</code> на сообщение)\n" +
-		"• <code>/random [контроль]</code> — вызвать случайного коллегу\n" +
-		"• <code>/game ссылка</code> — записать партию, сыгранную напрямую на Lichess\n" +
-		"• <code>/result</code> — записать живую партию в офисе\n\n" +
-		"<b>Рейтинг и фан</b>\n" +
-		"• <code>/rating</code> — лестница ELO, Корона 👑 и Пояс 🥋 (+ кнопка графика)\n" +
-		"• <code>/stats</code> — рейтинг, профили с личкой H2H и история\n" +
-		"• <code>/me</code> — твой профиль и личный счёт против коллег\n" +
-		"• <code>/phrase текст</code> — твой девиз под победным постом (<code>/phrase -</code> убрать)\n" +
-		"• <code>/weekly</code> — итоги недели\n" +
-		"• <code>/players</code> — список участников и ники Lichess"
+	text := "♟ <b>Команды</b>\n\n" +
+		"<code>/setnick ник [Имя]</code> — привязать Lichess\n" +
+		"<code>/play</code> — сыграть (вызов, случайный, контроль)\n" +
+		"<code>/random</code> — случайный соперник\n" +
+		"<code>/rating</code> · <code>/me</code> · <code>/stats</code> — рейтинг и H2H\n" +
+		"<code>/game ссылка</code> · <code>/result</code> — импорт или офис\n" +
+		"<code>/phrase текст</code> — фраза под победой"
 	if b.privately(c, text, nil) {
 		return nil
 	}

@@ -52,6 +52,8 @@ const (
 	cbEloChart   = "echart" // send ELO trajectory PNG
 	cbResPick    = "rpick"  // manual /result picker steps
 	cbSetting    = "cset"   // toggle chat settings
+	cbQuickPlay  = "qplay"  // welcome quick button -> /play hub
+	cbQuickRate  = "qrate"  // welcome quick button -> /rating
 )
 
 // New constructs the Bot and registers all routes & Telegram command menus.
@@ -149,6 +151,8 @@ func (b *Bot) registerRoutes() {
 	b.tb.Handle(&tele.Btn{Unique: cbEloChart}, b.onEloChartCB)
 	b.tb.Handle(&tele.Btn{Unique: cbResPick}, b.onResultPickCB)
 	b.tb.Handle(&tele.Btn{Unique: cbSetting}, b.onSettingCB)
+	b.tb.Handle(&tele.Btn{Unique: cbQuickPlay}, b.onQuickPlayCB)
+	b.tb.Handle(&tele.Btn{Unique: cbQuickRate}, b.onQuickRateCB)
 }
 
 func (b *Bot) registerMenus() {
