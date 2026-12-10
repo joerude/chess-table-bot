@@ -89,6 +89,16 @@ func TestStoreLifecycle(t *testing.T) {
 		t.Fatalf("unexpected recs after restore: %+v", recs)
 	}
 
+	// Pre-add via admin with @username, then auto-claim via ResolveOrClaimByTg!
+	pre3, err := st.CreateAdminPlayer(chatID, "Zhoomart", "sebajun777", "@zhoomart_tg")
+	if err != nil {
+		t.Fatalf("admin add with username: %v", err)
+	}
+	claimed, err := st.ResolveOrClaimByTg(chatID, 303, "zhoomart_tg")
+	if err != nil || claimed.ID != pre3.ID || claimed.TgID != 303 || claimed.LichessNick != "sebajun777" {
+		t.Fatalf("expected auto-claim by @username, got %+v err=%v", claimed, err)
+	}
+
 	// Backup works.
 	bak := filepath.Join(t.TempDir(), "backup.db")
 	if err := st.BackupTo(bak); err != nil {

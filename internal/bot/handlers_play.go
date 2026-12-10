@@ -100,7 +100,7 @@ func (b *Bot) requireRegisteredPlayer(c tele.Context, chatID int64, u *tele.User
 	if u == nil {
 		return nil, false
 	}
-	p, err := b.st.PlayerByTg(chatID, u.ID)
+	p, err := b.st.ResolveOrClaimByTg(chatID, u.ID, u.Username)
 	if err != nil || !p.Active {
 		_ = b.ephemeral(c, "Сначала привяжи свой ник на Lichess: <code>/setnick ТвойНик</code>")
 		return nil, false

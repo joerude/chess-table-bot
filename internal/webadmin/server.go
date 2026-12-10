@@ -262,11 +262,12 @@ func (s *Server) handlePlayerCreate(w http.ResponseWriter, r *http.Request) {
 	chatID, _ := strconv.ParseInt(r.FormValue("chat_id"), 10, 64)
 	name := strings.TrimSpace(r.FormValue("display_name"))
 	nick := strings.TrimSpace(r.FormValue("lichess_nick"))
+	username := strings.TrimSpace(r.FormValue("username"))
 	if chatID == 0 || (name == "" && nick == "") {
 		redirectWith(w, r, "/players", chatID, "", "Укажи имя или ник Lichess")
 		return
 	}
-	if _, err := s.st.CreateAdminPlayer(chatID, name, nick); err != nil {
+	if _, err := s.st.CreateAdminPlayer(chatID, name, nick, username); err != nil {
 		if errors.Is(err, storage.ErrNickTaken) {
 			redirectWith(w, r, "/players", chatID, "", "Этот ник Lichess уже занят")
 			return
@@ -286,9 +287,10 @@ func (s *Server) handlePlayerUpdate(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	name := strings.TrimSpace(r.FormValue("display_name"))
 	nick := strings.TrimSpace(r.FormValue("lichess_nick"))
+	username := strings.TrimSpace(r.FormValue("username"))
 	phrase := strings.TrimSpace(r.FormValue("phrase"))
 	active := r.FormValue("active") == "1"
-	if err := s.st.UpdatePlayer(id, name, nick, phrase, active); err != nil {
+	if err := s.st.UpdatePlayer(id, name, nick, phrase, active, username); err != nil {
 		if errors.Is(err, storage.ErrNickTaken) {
 			redirectWith(w, r, "/players", chatID, "", "Этот ник Lichess уже занят")
 			return

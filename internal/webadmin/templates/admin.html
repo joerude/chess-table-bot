@@ -124,30 +124,32 @@
 
   {{else if eq .Section "players"}}
     <div class="card">
-      <h2>Добавить игрока</h2>
+      <h2>Добавить игрока (связка Lichess ↔ Имя ↔ Telegram)</h2>
       <form method="post" action="/players/create" class="row-form">
         <input type="hidden" name="chat_id" value="{{.ChatID}}">
-        <input name="display_name" placeholder="Имя коллеги" required>
-        <input name="lichess_nick" placeholder="Ник на Lichess">
+        <input name="lichess_nick" placeholder="Lichess (напр. sebajun777)" required>
+        <input name="display_name" placeholder="Имя (напр. Zhoomart)" required>
+        <input name="username" placeholder="Telegram @username">
         <button type="submit">+ Добавить</button>
       </form>
-      <p class="muted" style="margin:8px 0 0;">Когда коллега потом напишет <code>/setnick</code> с этим ником в чате, Telegram-аккаунт привяжется к этой записи автоматически.</p>
+      <p class="muted" style="margin:8px 0 0;">Если указать Telegram <code>@username</code>, коллега сможет сразу жать <code>/play</code> — его <code>tg_id</code> привяжется автоматически при первом нажатии.</p>
     </div>
 
     <div class="card">
       <h2>Участники ({{len .Players}})</h2>
       <table>
-        <thead><tr><th>ID</th><th>Имя</th><th>Lichess</th><th>Фраза победителя</th><th>Статус</th><th></th></tr></thead>
+        <thead><tr><th>ID</th><th>Имя</th><th>Lichess</th><th>TG @username</th><th>Фраза</th><th>Статус</th><th></th></tr></thead>
         <tbody>
           {{range .Players}}
           <tr>
             <form method="post" action="/players/update">
               <input type="hidden" name="chat_id" value="{{$.ChatID}}">
               <input type="hidden" name="id" value="{{.ID}}">
-              <td>#{{.ID}}</td>
-              <td><input name="display_name" value="{{.DisplayName}}" style="width:150px;"></td>
-              <td><input name="lichess_nick" value="{{.LichessNick}}" style="width:140px;"></td>
-              <td><input name="phrase" value="{{.Phrase}}" style="width:180px;"></td>
+              <td>#{{.ID}}{{if .TgID}}<div class="muted">tg:{{.TgID}}</div>{{end}}</td>
+              <td><input name="display_name" value="{{.DisplayName}}" style="width:130px;"></td>
+              <td><input name="lichess_nick" value="{{.LichessNick}}" style="width:130px;"></td>
+              <td><input name="username" value="{{.Username}}" placeholder="@nick" style="width:120px;"></td>
+              <td><input name="phrase" value="{{.Phrase}}" style="width:150px;"></td>
               <td>
                 <select name="active">
                   <option value="1" {{if .Active}}selected{{end}}>Активен</option>

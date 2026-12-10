@@ -71,14 +71,12 @@ func (b *Bot) onSetNick(c tele.Context) error {
 		return nil
 	}
 	u := realSender(c)
-	nick := strings.TrimSpace(c.Message().Payload)
-	nick = strings.TrimPrefix(nick, "@")
-	if nick == "" {
-		return b.ephemeral(c, "Укажи свой ник на Lichess: <code>/setnick ТвойНик</code>")
+	fields := strings.Fields(strings.TrimSpace(c.Message().Payload))
+	if len(fields) == 0 {
+		return b.ephemeral(c, "Укажи свой ник на Lichess (и опционально имя): <code>/setnick sebajun777 Zhoomart</code>")
 	}
-	if fields := strings.Fields(nick); len(fields) > 1 {
-		return b.ephemeral(c, "Ник на Lichess должен быть одним словом без пробелов.")
-	}
+	nick := strings.TrimPrefix(fields[0], "@")
+	customName := strings.TrimSpace(strings.Join(fields[1:], " "))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -91,7 +89,12 @@ func (b *Bot) onSetNick(c tele.Context) error {
 		return b.ephemeral(c, "Lichess сейчас не ответил, попробуй через пару секунд.")
 	}
 
-	p, err := b.st.UpsertPlayerByTg(chat.ChatID, u.ID, u.Username, userDisplayName(u), profile.Username)
+	var p *storage.Player
+	if customName != "" {
+		p, err = b.st.UpsertPlayerByTgWithName(chat.ChatID, u.ID, u.Username, customName, profile.Username)
+	} else {
+		p, err = b.st.UpsertPlayerByTg(chat.ChatID, u.ID, u.Username, userDisplayName(u), profile.Username)
+	}
 	if errors.Is(err, storage.ErrNickTaken) {
 		return b.ephemeral(c, fmt.Sprintf("Ник <code>%s</code> уже привязан к другому участнику чата.", esc(profile.Username)))
 	}

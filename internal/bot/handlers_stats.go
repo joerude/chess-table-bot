@@ -34,7 +34,7 @@ func (b *Bot) onMe(c tele.Context) error {
 		return nil
 	}
 	u := realSender(c)
-	p, err := b.st.PlayerByTg(chat.ChatID, u.ID)
+	p, err := b.st.ResolveOrClaimByTg(chat.ChatID, u.ID, u.Username)
 	if err != nil {
 		return b.ephemeral(c, "Сначала привяжи ник: <code>/setnick ТвойНикНаLichess</code>")
 	}
