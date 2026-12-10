@@ -105,7 +105,7 @@ func (b *Bot) watchGame(ctx context.Context, gameID int64) {
 				_ = b.st.MarkGamePlaying(g.ID)
 				pm, _, _ := b.st.PlayerMap(g.ChatID)
 				w, bl := pm[g.WhiteID], pm[g.BlackID]
-				caption := fmt.Sprintf("⚡ <b>Матч #%d идёт!</b> · %s\n⬜ %s vs ⬛ %s",
+				caption := fmt.Sprintf("⚡ <b>Матч #%d идёт</b> · %s\n⬜ %s vs ⬛ %s",
 					g.ID, esc(tcDisplay(g.TimeControl)), esc(w.DisplayName), esc(bl.DisplayName))
 				var mk *tele.ReplyMarkup
 				if g.LichessURL != "" {

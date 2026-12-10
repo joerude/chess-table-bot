@@ -222,7 +222,7 @@ func (b *Bot) onResultPickCB(c tele.Context) error {
 		if c.Message() != nil {
 			_ = b.tb.Delete(c.Message())
 		}
-		_ = c.Respond(&tele.CallbackResponse{Text: "Записано!"})
+		_ = c.Respond(&tele.CallbackResponse{Text: "Записано"})
 		b.postCompletedGame(g, false)
 		return nil
 	}
@@ -366,5 +366,5 @@ func (b *Bot) onUndoGameCB(c tele.Context) error {
 	drama := domain.AnalyzeGameDrama(before, upTo, active, thisRec)
 	text := formatResultPost(g, pm[g.WhiteID], pm[g.BlackID], drama, names)
 	_ = c.Edit(text, resultMarkup(g), tele.NoPreview)
-	return c.Respond(&tele.CallbackResponse{Text: "Возвращено!"})
+	return c.Respond(&tele.CallbackResponse{Text: "Возвращено"})
 }

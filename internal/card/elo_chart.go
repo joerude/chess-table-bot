@@ -35,11 +35,11 @@ func RenderEloChart(ec EloChart) ([]byte, error) {
 
 	title := clean(ec.Title)
 	if title == "" {
-		title = "ДИНАМИКА РЕЙТИНГА ELO"
+		title = "Динамика рейтинга ELO"
 	}
-	c.text(fs.bold(28), 44, 58, inkMain, title)
+	c.text(fs.bold(26), 44, 56, inkMain, title)
 	if sub := clean(ec.Subtitle); sub != "" {
-		c.text(fs.regular(18), 44, 86, inkMuted, sub)
+		c.text(fs.regular(17), 44, 84, inkMuted, sub)
 	}
 
 	// Main plot card + right legend panel.
@@ -108,23 +108,27 @@ func RenderEloChart(ec EloChart) ([]byte, error) {
 	c.text(fs.regular(14), px0, plotCardY1-14, inkMuted, "Старт (1000)")
 	c.textRight(fs.regular(14), px1, plotCardY1-14, inkMuted, "Сейчас")
 
-	// Draw polylines.
-	for idx, s := range series {
+	// Draw polylines: #1 leader carries a stronger stroke so hierarchy reads at a glance.
+	for idx := len(series) - 1; idx >= 0; idx-- {
+		s := series[idx]
 		col := slot(idx)
 		pts := s.Points
 		if len(pts) == 0 {
 			continue
 		}
+		strokeW := 2.4
+		if idx == 0 {
+			strokeW = 3.8
+		}
 		if len(pts) == 1 {
 			y := yOf(pts[0])
-			c.disc(px1, y, 5.5, col)
+			c.disc(px1, y, 5, col)
 			continue
 		}
-		// Spread each player's trajectory cleanly across the x-axis.
 		for i := 0; i < len(pts)-1; i++ {
 			xA := px0 + (px1-px0)*float64(i)/float64(len(pts)-1)
 			xB := px0 + (px1-px0)*float64(i+1)/float64(len(pts)-1)
-			c.line(xA, yOf(pts[i]), xB, yOf(pts[i+1]), 3.5, col)
+			c.line(xA, yOf(pts[i]), xB, yOf(pts[i+1]), strokeW, col)
 		}
 		lastY := yOf(pts[len(pts)-1])
 		c.disc(px1, lastY, 6, whiteCol)
@@ -132,7 +136,7 @@ func RenderEloChart(ec EloChart) ([]byte, error) {
 	}
 
 	// Right legend.
-	c.text(fs.bold(17), legX0+20, plotCardY0+36, inkHeading, "ИГРОКИ")
+	c.text(fs.bold(16), legX0+20, plotCardY0+36, inkMain, "Игроки")
 	rowY := plotCardY0 + 74
 	for idx, s := range series {
 		if rowY > plotCardY1-24 {

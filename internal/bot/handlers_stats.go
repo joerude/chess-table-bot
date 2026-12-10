@@ -317,7 +317,7 @@ func (b *Bot) onEloChartCB(c tele.Context) error {
 		})
 	}
 	pngBytes, err := card.RenderEloChart(card.EloChart{
-		Title:    "ДИНАМИКА РЕЙТИНГА ELO",
+		Title:    "Динамика рейтинга ELO",
 		Subtitle: fmt.Sprintf("%d %s в лиге", len(games), plural(len(games), "партия", "партии", "партий")),
 		Series:   series,
 	})

@@ -51,7 +51,7 @@ func TestWebAdminAuthAndCRUD(t *testing.T) {
 	req.SetBasicAuth("admin", "secret")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Chess Table Admin") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Chess Table") {
 		t.Fatalf("dashboard failed: %d", rec.Code)
 	}
 

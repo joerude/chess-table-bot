@@ -22,31 +22,33 @@ import (
 const ss = 2
 
 var (
-	surface       = rgb(0xf8fafc) // slate-50
-	cardBg        = rgb(0xffffff)
-	cardBorder    = rgb(0xe2e8f0) // slate-200
-	darkCardBg    = rgb(0x111827) // gray-900 (Black chess corner)
-	darkCardEdge  = rgb(0x334155) // slate-700
-	whiteCardBg   = rgb(0xffffff) // crisp white (White chess corner)
-	whiteCardEdge = rgb(0xcbd5e1) // slate-300
-	dividerColor  = rgb(0xe2e8f0)
-	inkMain       = rgb(0x0f172a) // slate-900
-	inkHeading    = rgb(0x1e3a8a) // blue-900
-	inkMuted      = rgb(0x475569) // slate-600
-	inkOnDark     = rgb(0xf8fafc)
-	inkMutedDark  = rgb(0x94a3b8)
-	accentPrimary = rgb(0x1e40af) // blue-800
-	accentGold    = rgb(0xd97706) // amber-600
-	accentGreen   = rgb(0x059669) // emerald-600
-	accentRed     = rgb(0xdc2626) // red-600
-	pillBg        = rgb(0xeff6ff)
-	pillBorder    = rgb(0xbfdbfe)
-	pillGoldBg    = rgb(0xfef3c7)
-	pillGoldInk   = rgb(0x92400e)
-	whiteCol      = rgb(0xffffff)
-	slots         = []color.RGBA{
-		rgb(0x2563eb), rgb(0xea580c), rgb(0x059669), rgb(0xd97706),
-		rgb(0xdb2777), rgb(0x7c3aed), rgb(0x0891b2), rgb(0xdc2626),
+	// Warm chess-club ramp (Walnut, Ivory & Tournament Felt), aligned with unslop Warm light tokens.
+	surface       = rgb(0xf7f4ee) // warm paper canvas
+	cardBg        = rgb(0xfdfbf7) // ivory card surface
+	cardBorder    = rgb(0xe4ddd2) // warm hairline
+	darkCardBg    = rgb(0x1f1b16) // deep walnut (Black chess corner)
+	darkCardEdge  = rgb(0x3a332a) // walnut hairline
+	whiteCardBg   = rgb(0xfdfbf7) // crisp ivory (White chess corner)
+	whiteCardEdge = rgb(0xd6cdc0) // ivory edge
+	dividerColor  = rgb(0xe6dfd4) // quiet grid / divider
+	inkMain       = rgb(0x1f1b16) // primary walnut ink
+	inkHeading    = rgb(0x1b5e3a) // tournament felt green heading
+	inkMuted      = rgb(0x7b7266) // warm muted meta ink
+	inkOnDark     = rgb(0xf7f4ee) // ivory ink on walnut
+	inkMutedDark  = rgb(0xaaa194) // warm muted ink on walnut
+	accentPrimary = rgb(0x1b5e3a) // tournament felt green
+	accentGold    = rgb(0xa6762c) // brushed brass for titles (Crown/Belt)
+	accentGreen   = rgb(0x1b5e3a) // positive ELO delta
+	accentRed     = rgb(0xb91c1c) // negative ELO delta
+	pillBg        = rgb(0xefe9df) // quiet raised surface tag
+	pillBorder    = rgb(0xdcd3c5)
+	pillGoldBg    = rgb(0xf5ebd8) // brushed brass tint
+	pillGoldInk   = rgb(0x7c5319)
+	whiteCol      = rgb(0xfdfbf7)
+	// Leader carries the tournament-green accent; challengers sit in calm distinct tones.
+	slots = []color.RGBA{
+		rgb(0x1b5e3a), rgb(0xa6762c), rgb(0x475569), rgb(0x8c5a3c),
+		rgb(0x5b6b5d), rgb(0x6d5a7a), rgb(0x3b6e7c), rgb(0x9a4b4b),
 	}
 )
 

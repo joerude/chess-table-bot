@@ -453,7 +453,7 @@ func (b *Bot) startAcceptedMatch(c tele.Context, chat *storage.Chat, g *storage.
 	g, _ = b.st.GameByID(g.ID)
 
 	if c != nil {
-		_ = c.Respond(&tele.CallbackResponse{Text: "Доска готова!"})
+		_ = c.Respond(&tele.CallbackResponse{Text: "Доска готова"})
 	}
 
 	b.publishActiveMatchCard(chat, g, white, black, games, c)
@@ -492,17 +492,17 @@ func (b *Bot) publishActiveMatchCard(chat *storage.Chat, g *storage.Game, white,
 		titleNote := ""
 		if titleFight {
 			if belt.HolderID == 0 {
-				titleNote = "БОЙ ЗА ВАКАНТНЫЙ ПОЯС"
+				titleNote = "Бой за вакантный пояс"
 			} else if belt.Defenses > 0 {
-				titleNote = fmt.Sprintf("БОЙ ЗА ПОЯС · ЗАЩИТ: %d", belt.Defenses)
+				titleNote = fmt.Sprintf("Бой за пояс · защит: %d", belt.Defenses)
 			} else {
-				titleNote = "БОЙ ЗА ПОЯС"
+				titleNote = "Бой за пояс"
 			}
 		} else if rs.CrownID == white.ID || rs.CrownID == black.ID {
 			if (rs.CrownID == white.ID && rb+st.BlackWin > rw+st.WhiteLoss) ||
 				(rs.CrownID == black.ID && rw+st.WhiteWin > rb+st.BlackLoss) {
 				titleFight = true
-				titleNote = "БОЙ ЗА КОРОНУ ELO"
+				titleNote = "Бой за корону ELO"
 			}
 		}
 		streakNote := ""
@@ -618,7 +618,7 @@ func (b *Bot) onRematchCB(c tele.Context) error {
 	if tc, ok := domain.ParseTimeControl(tcCode); !ok || tc.Code == "OTB" {
 		tcCode = chat.DefaultTC
 	}
-	_ = c.Respond(&tele.CallbackResponse{Text: "Реванш отправлен!"})
+	_ = c.Respond(&tele.CallbackResponse{Text: "Реванш отправлен"})
 	return b.sendTargetedChallengeWithTag(c, chat, caller, opp, tcCode, "🔄 Реванш")
 }
 
