@@ -7,6 +7,8 @@ import (
 	"log"
 	"time"
 
+	tele "gopkg.in/telebot.v3"
+
 	"github.com/joerude/chess-table-bot/internal/lichess"
 	"github.com/joerude/chess-table-bot/internal/storage"
 )
@@ -105,7 +107,12 @@ func (b *Bot) watchGame(ctx context.Context, gameID int64) {
 				w, bl := pm[g.WhiteID], pm[g.BlackID]
 				caption := fmt.Sprintf("⚡ <b>Матч #%d идёт!</b> · %s\n⬜ %s vs ⬛ %s",
 					g.ID, esc(tcDisplay(g.TimeControl)), esc(w.DisplayName), esc(bl.DisplayName))
-				b.editGamePostQuietly(g, caption, nil)
+				var mk *tele.ReplyMarkup
+				if g.LichessURL != "" {
+					mk = &tele.ReplyMarkup{}
+					mk.Inline(mk.Row(mk.URL("▶ Вернуться к партии", g.LichessURL)))
+				}
+				b.editGamePostQuietly(g, caption, mk)
 			}
 			continue
 		}

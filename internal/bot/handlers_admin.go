@@ -11,7 +11,6 @@ import (
 
 	tele "gopkg.in/telebot.v3"
 
-	"github.com/joerude/chess-table-bot/internal/domain"
 	"github.com/joerude/chess-table-bot/internal/storage"
 )
 
@@ -188,14 +187,18 @@ func (b *Bot) onDocument(c tele.Context) error {
 	}
 	checkSt.Close()
 
-	// Backup current DB before overwrite.
+	// Backup current DB before overwrite, close handle, and remove stale WAL/SHM sidecars.
 	_ = b.st.BackupTo(b.st.Path() + ".pre-restore.bak")
 
 	data, err := os.ReadFile(tmp)
 	if err != nil {
 		return b.ephemeral(c, "Не удалось прочитать проверенный файл.")
 	}
-	if err := os.WriteFile(b.st.Path(), data, 0o644); err != nil {
+	dbPath := b.st.Path()
+	_ = b.st.Close()
+	_ = os.Remove(dbPath + "-wal")
+	_ = os.Remove(dbPath + "-shm")
+	if err := os.WriteFile(dbPath, data, 0o644); err != nil {
 		return b.ephemeral(c, "Ошибка перезаписи базы.")
 	}
 	_ = c.Send("✅ Файл базы заменён. Перезапускаю процесс, чтобы переоткрыть соединение…", tele.NoPreview)
@@ -206,6 +209,3 @@ func (b *Bot) onDocument(c tele.Context) error {
 	}()
 	return nil
 }
-
-// Keep unused import check satisfied if domain is referenced in future settings expansions.
-var _ = domain.DefaultTimeControl

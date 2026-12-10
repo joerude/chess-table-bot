@@ -203,7 +203,7 @@ func stakesLines(games []domain.GameRecord, active map[int64]bool, names map[int
 			h2hPart += fmt.Sprintf(" (серия %d за %s)", h2h.StreakLen, esc(names[h2h.StreakOwnerID]))
 		}
 	}
-	lines = append(lines, fmt.Sprintf("⚖️ %s · ELO: %s / %s", h2hPart, signedDelta(st.WhiteWin), signedDelta(st.WhiteLoss)))
+	lines = append(lines, fmt.Sprintf("⚖️ %s · ELO %s: %s / %s", h2hPart, esc(names[aID]), signedDelta(st.WhiteWin), signedDelta(st.WhiteLoss)))
 	return lines
 }
 
