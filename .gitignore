@@ -1,0 +1,10 @@
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.autodeploy.lock
+.autodeploy.skip
+chess-bot
+/tmp/

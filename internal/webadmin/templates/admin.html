@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Chess Table Admin</title>
+  <style>
+    :root { --bg:#f8fafc; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --accent:#1e40af; --ok:#059669; --err:#dc2626; --gold:#d97706; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); line-height:1.45; }
+    header { background:#0f172a; color:#f8fafc; padding:12px 20px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+    header .brand { font-weight:700; font-size:17px; letter-spacing:.2px; }
+    nav { display:flex; gap:8px; flex-wrap:wrap; }
+    nav a { color:#cbd5e1; text-decoration:none; padding:6px 12px; border-radius:8px; font-size:14px; font-weight:500; }
+    nav a.active, nav a:hover { background:#1e293b; color:#fff; }
+    main { max-width:1100px; margin:20px auto; padding:0 16px 40px; }
+    .flash { padding:10px 14px; border-radius:10px; margin-bottom:14px; font-size:14px; }
+    .flash.ok { background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; }
+    .flash.err { background:#fef2f2; color:#991b1b; border:1px solid #fecaca; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:18px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+    .kpi-label { font-size:12px; text-transform:uppercase; color:var(--muted); font-weight:600; }
+    .kpi-val { font-size:26px; font-weight:700; margin-top:4px; }
+    h2 { margin:0 0 12px; font-size:17px; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+    th { font-size:12px; text-transform:uppercase; color:var(--muted); font-weight:600; }
+    tr.deleted { opacity:.48; text-decoration:line-through; }
+    input, select { padding:6px 9px; border:1px solid #cbd5e1; border-radius:7px; font-size:13px; background:#fff; }
+    button { padding:6px 12px; border:0; border-radius:7px; background:var(--accent); color:#fff; font-size:13px; font-weight:600; cursor:pointer; }
+    button.secondary { background:#475569; }
+    button.danger { background:var(--err); }
+    button.ok { background:var(--ok); }
+    .row-form { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .badge { display:inline-block; padding:2px 7px; border-radius:999px; font-size:12px; font-weight:600; background:#eff6ff; color:#1e40af; }
+    .badge.gold { background:#fef3c7; color:#92400e; }
+    .muted { color:var(--muted); font-size:13px; }
+    .chat-select { background:#1e293b; color:#fff; border:1px solid #334155; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="brand">♟ Chess Table Admin <span class="muted" style="color:#94a3b8;font-weight:400;">({{.Commit}})</span></div>
+  <nav>
+    <a href="/?chat={{.ChatID}}" class="{{if eq .Section "dashboard"}}active{{end}}">Обзор</a>
+    <a href="/players?chat={{.ChatID}}" class="{{if eq .Section "players"}}active{{end}}">Игроки</a>
+    <a href="/games?chat={{.ChatID}}" class="{{if eq .Section "games"}}active{{end}}">Партии</a>
+    <a href="/settings?chat={{.ChatID}}" class="{{if eq .Section "settings"}}active{{end}}">Настройки</a>
+  </nav>
+  {{if gt (len .Chats) 1}}
+  <form method="get">
+    <select name="chat" class="chat-select" onchange="this.form.submit()">
+      {{range .Chats}}
+      <option value="{{.ChatID}}" {{if eq .ChatID $.ChatID}}selected{{end}}>{{if .Title}}{{.Title}}{{else}}Chat {{.ChatID}}{{end}}</option>
+      {{end}}
+    </select>
+  </form>
+  {{end}}
+</header>
+
+<main>
+  {{if .Flash}}<div class="flash ok">{{.Flash}}</div>{{end}}
+  {{if .FlashErr}}<div class="flash err">{{.FlashErr}}</div>{{end}}
+
+  {{if not .CurrentChat}}
+    <div class="card">
+      <h2>Чаты ещё не подключены</h2>
+      <p class="muted">Добавь бота в групповой чат команды и напиши <code>/start</code> — после этого чат появится здесь.</p>
+    </div>
+  {{else if eq .Section "dashboard"}}
+    <div class="grid">
+      <div class="card"><div class="kpi-label">Активных игроков</div><div class="kpi-val">{{.ActiveCount}}</div></div>
+      <div class="card"><div class="kpi-label">Завершённых партий</div><div class="kpi-val">{{.TotalGames}}</div></div>
+      <div class="card"><div class="kpi-label">👑 Корона ELO</div><div class="kpi-val" style="font-size:20px;">{{if .CrownName}}{{.CrownName}}{{else}}—{{end}}</div></div>
+      <div class="card"><div class="kpi-label">🥋 Пояс чемпиона</div><div class="kpi-val" style="font-size:20px;">{{if .BeltName}}{{.BeltName}} <span class="muted">({{.BeltDefs}})</span>{{else}}—{{end}}</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Рейтинг ELO</h2>
+      {{if .Ladder}}
+      <table>
+        <thead><tr><th>#</th><th>Игрок</th><th>Lichess</th><th>ELO</th><th>В-Н-П</th><th>Титулы</th></tr></thead>
+        <tbody>
+          {{range .Ladder}}
+          <tr>
+            <td>{{.Rank}}</td>
+            <td><b>{{.Name}}</b></td>
+            <td class="muted">{{.Nick}}</td>
+            <td><b>{{.Rating}}</b></td>
+            <td>{{.Wins}}-{{.Draws}}-{{.Losses}}</td>
+            <td>
+              {{if .HasCrown}}<span class="badge gold">👑 Корона</span>{{end}}
+              {{if .HasBelt}}<span class="badge gold">🥋 Пояс</span>{{end}}
+              {{if ge .Streak 3}}<span class="badge">🔥 {{.Streak}}</span>{{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="muted">Партий пока нет.</p>{{end}}
+    </div>
+
+    <div class="card">
+      <h2>Последние партии</h2>
+      {{if .Games}}
+      <table>
+        <thead><tr><th>ID</th><th>Белые</th><th>Счёт</th><th>Чёрные</th><th>Контроль</th><th>Дебют</th><th>Когда</th></tr></thead>
+        <tbody>
+          {{range .Games}}
+          <tr>
+            <td>{{if .LichessURL}}<a href="{{.LichessURL}}" target="_blank">#{{.ID}}</a>{{else}}#{{.ID}}{{end}}</td>
+            <td>{{.WhiteName}}</td>
+            <td><b>{{.Score}}</b></td>
+            <td>{{.BlackName}}</td>
+            <td>{{.TimeControl}}</td>
+            <td class="muted">{{.Opening}}</td>
+            <td class="muted">{{.When}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+      {{else}}<p class="muted">Пусто.</p>{{end}}
+    </div>
+
+  {{else if eq .Section "players"}}
+    <div class="card">
+      <h2>Добавить игрока</h2>
+      <form method="post" action="/players/create" class="row-form">
+        <input type="hidden" name="chat_id" value="{{.ChatID}}">
+        <input name="display_name" placeholder="Имя коллеги" required>
+        <input name="lichess_nick" placeholder="Ник на Lichess">
+        <button type="submit">+ Добавить</button>
+      </form>
+      <p class="muted" style="margin:8px 0 0;">Когда коллега потом напишет <code>/setnick</code> с этим ником в чате, Telegram-аккаунт привяжется к этой записи автоматически.</p>
+    </div>
+
+    <div class="card">
+      <h2>Участники ({{len .Players}})</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Имя</th><th>Lichess</th><th>Фраза победителя</th><th>Статус</th><th></th></tr></thead>
+        <tbody>
+          {{range .Players}}
+          <tr>
+            <form method="post" action="/players/update">
+              <input type="hidden" name="chat_id" value="{{$.ChatID}}">
+              <input type="hidden" name="id" value="{{.ID}}">
+              <td>#{{.ID}}</td>
+              <td><input name="display_name" value="{{.DisplayName}}" style="width:150px;"></td>
+              <td><input name="lichess_nick" value="{{.LichessNick}}" style="width:140px;"></td>
+              <td><input name="phrase" value="{{.Phrase}}" style="width:180px;"></td>
+              <td>
+                <select name="active">
+                  <option value="1" {{if .Active}}selected{{end}}>Активен</option>
+                  <option value="0" {{if not .Active}}selected{{end}}>Скрыт</option>
+                </select>
+              </td>
+              <td><button type="submit">Сохранить</button></td>
+            </form>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+
+  {{else if eq .Section "games"}}
+    <div class="grid">
+      <div class="card">
+        <h2>Добавить партию (офис / вручную)</h2>
+        <form method="post" action="/games/create" class="row-form">
+          <input type="hidden" name="chat_id" value="{{.ChatID}}">
+          <select name="white_id" required>
+            <option value="">⬜ Белые…</option>
+            {{range .Players}}<option value="{{.ID}}">{{.DisplayName}}</option>{{end}}
+          </select>
+          <select name="black_id" required>
+            <option value="">⬛ Чёрные…</option>
+            {{range .Players}}<option value="{{.ID}}">{{.DisplayName}}</option>{{end}}
+          </select>
+          <select name="result" required>
+            <option value="white">1:0 (Белые)</option>
+            <option value="draw">½:½ (Ничья)</option>
+            <option value="black">0:1 (Чёрные)</option>
+          </select>
+          <input name="time_control" value="OTB" style="width:90px;" placeholder="5+0 / OTB">
+          <input name="opening" placeholder="Дебют (опц.)" style="width:140px;">
+          <button type="submit" class="ok">Записать</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Импорт с Lichess</h2>
+        <form method="post" action="/games/import" class="row-form">
+          <input type="hidden" name="chat_id" value="{{.ChatID}}">
+          <input name="lichess_url" placeholder="https://lichess.org/AbCd1234" style="flex:1;min-width:220px;" required>
+          <button type="submit">Импортировать</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Журнал партий (последние 100)</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Матч</th><th>Исход / контроль / дебют</th><th>Статус</th><th>Действия</th></tr></thead>
+        <tbody>
+          {{range .Games}}
+          <tr class="{{if .Deleted}}deleted{{end}}">
+            <td>{{if .LichessURL}}<a href="{{.LichessURL}}" target="_blank">#{{.ID}}</a>{{else}}#{{.ID}}{{end}}<div class="muted">{{.When}}</div></td>
+            <td>⬜ <b>{{.WhiteName}}</b><br>⬛ <b>{{.BlackName}}</b></td>
+            <td>
+              {{if or (eq .Status "completed") (eq .Result "white") (eq .Result "black") (eq .Result "draw")}}
+              <form method="post" action="/games/update" class="row-form">
+                <input type="hidden" name="chat_id" value="{{$.ChatID}}">
+                <input type="hidden" name="id" value="{{.ID}}">
+                <select name="result">
+                  <option value="white" {{if eq .Result "white"}}selected{{end}}>1:0</option>
+                  <option value="draw" {{if eq .Result "draw"}}selected{{end}}>½:½</option>
+                  <option value="black" {{if eq .Result "black"}}selected{{end}}>0:1</option>
+                </select>
+                <input name="time_control" value="{{.TimeControl}}" style="width:74px;">
+                <input name="opening" value="{{.Opening}}" style="width:140px;" placeholder="Дебют">
+                <button type="submit" class="secondary">Правка</button>
+              </form>
+              {{else}}
+                <span class="muted">{{.TimeControl}} · {{.Status}}</span>
+              {{end}}
+            </td>
+            <td><span class="badge">{{.Status}}</span> <span class="muted">{{.Source}}</span></td>
+            <td>
+              <form method="post" action="/games/delete">
+                <input type="hidden" name="chat_id" value="{{$.ChatID}}">
+                <input type="hidden" name="id" value="{{.ID}}">
+                {{if .Deleted}}
+                  <input type="hidden" name="deleted" value="0">
+                  <button type="submit" class="ok">Вернуть</button>
+                {{else}}
+                  <input type="hidden" name="deleted" value="1">
+                  <button type="submit" class="danger">Удалить</button>
+                {{end}}
+              </form>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+
+  {{else if eq .Section "settings"}}
+    <div class="card" style="max-width:560px;">
+      <h2>Настройки чата: {{if .CurrentChat.Title}}{{.CurrentChat.Title}}{{else}}{{.ChatID}}{{end}}</h2>
+      <form method="post" action="/settings" style="display:flex;flex-direction:column;gap:12px;">
+        <input type="hidden" name="chat_id" value="{{.ChatID}}">
+        <label>Контроль по умолчанию<br>
+          <select name="default_tc" style="width:100%;margin-top:4px;">
+            {{range .TimePresets}}
+              <option value="{{.Code}}" {{if eq .Code $.CurrentChat.DefaultTC}}selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select>
+        </label>
+        <label>Часовой пояс (IANA)<br>
+          <input name="tz" value="{{.CurrentChat.TZ}}" style="width:100%;margin-top:4px;">
+        </label>
+        <label><input type="checkbox" name="rated_default" value="1" {{if .CurrentChat.RatedDefault}}checked{{end}}> Рейтинговые партии на Lichess (Rated) по умолчанию</label>
+        <label><input type="checkbox" name="cards_enabled" value="1" {{if .CurrentChat.CardsEnabled}}checked{{end}}> Включить генерацию PNG-карточек (афиша боя, постер недели)</label>
+        <label><input type="checkbox" name="weekly_digest" value="1" {{if .CurrentChat.WeeklyDigest}}checked{{end}}> Понедельничный дайджест недели (09:30)</label>
+        <div><button type="submit">Сохранить настройки</button></div>
+      </form>
+    </div>
+  {{end}}
+</main>
+</body>
+</html>
