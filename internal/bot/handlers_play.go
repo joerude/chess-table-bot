@@ -105,7 +105,8 @@ func (b *Bot) requireRegisteredPlayer(c tele.Context, chatID int64, u *tele.User
 		_ = b.ephemeral(c, "Сначала привяжи свой ник на Lichess: <code>/setnick ТвойНик</code>")
 		return nil, false
 	}
-	if p.LichessNick == "" {
+	// Also allow players without Lichess nick to play if Lichess API is in offline mode!
+	if p.LichessNick == "" && (b.lc == nil || !b.lc.Offline) {
 		_ = b.ephemeral(c, "У тебя не указан ник Lichess. Напиши <code>/setnick ТвойНик</code>")
 		return nil, false
 	}
@@ -429,22 +430,31 @@ func (b *Bot) startAcceptedMatch(c tele.Context, chat *storage.Chat, g *storage.
 		tc = domain.DefaultTimeControl
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-	defer cancel()
-	ch, err := b.lc.CreateOpenChallenge(ctx, lichess.ChallengeRequest{
-		LimitSecs: tc.LimitSecs,
-		IncSecs:   tc.IncSecs,
-		Rated:     g.Rated,
-		WhiteNick: white.LichessNick,
-		BlackNick: black.LichessNick,
-		Name:      fmt.Sprintf("Chess League #%d", g.ID),
-	})
-	if err != nil {
-		log.Printf("lichess CreateOpenChallenge: %v", err)
-		return b.ephemeral(c, "Lichess не смог создать игру, попробуй ещё раз через пару секунд.")
+	var lichessID, lichessURL string
+	if b.lc != nil && !b.lc.Offline {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		ch, err := b.lc.CreateOpenChallenge(ctx, lichess.ChallengeRequest{
+			LimitSecs: tc.LimitSecs,
+			IncSecs:   tc.IncSecs,
+			Rated:     g.Rated,
+			WhiteNick: white.LichessNick,
+			BlackNick: black.LichessNick,
+			Name:      fmt.Sprintf("Chess League #%d", g.ID),
+		})
+		cancel()
+		if err != nil {
+			// Corporate proxy/firewall blocking Lichess API: degrade cleanly to client-side link + 1-tap finish buttons.
+			log.Printf("lichess CreateOpenChallenge (falling back offline): %v", err)
+			lichessURL = lichess.FriendChallengeURL(black.LichessNick)
+		} else {
+			lichessID = ch.ID
+			lichessURL = ch.URL
+		}
+	} else {
+		lichessURL = lichess.FriendChallengeURL(black.LichessNick)
 	}
 
-	if err := b.st.AcceptChallenge(g.ID, whiteID, blackID, ch.ID, ch.URL); err != nil {
+	if err := b.st.AcceptChallenge(g.ID, whiteID, blackID, lichessID, lichessURL); err != nil {
 		if errors.Is(err, storage.ErrInvalidState) {
 			return c.Respond(&tele.CallbackResponse{Text: "Вызов уже принят"})
 		}
@@ -457,7 +467,9 @@ func (b *Bot) startAcceptedMatch(c tele.Context, chat *storage.Chat, g *storage.
 	}
 
 	b.publishActiveMatchCard(chat, g, white, black, games, c)
-	b.startWatch(g.ID)
+	if g.LichessID != "" {
+		b.startWatch(g.ID)
+	}
 	return nil
 }
 
@@ -475,16 +487,39 @@ func (b *Bot) publishActiveMatchCard(chat *storage.Chat, g *storage.Game, white,
 	rb, gb := rs.RatingOf(black.ID)
 	st := domain.MatchStakes(rw, rb, gw, gb)
 
-	caption := fmt.Sprintf("♟ <b>Матч #%d</b> · %s\n⬜ %s (%s)\n⬛ %s (%s)\n\n⏳ Ждём игроков на Lichess · результат запишется сам",
+	autoTracked := g.LichessID != ""
+	statusLine := "⏳ Ждём игроков на Lichess · результат запишется сам"
+	if !autoTracked {
+		statusLine = "⚔️ Сыграйте (на Lichess с телефона или на доске) и отметьте исход в 1 тап:"
+	}
+
+	caption := fmt.Sprintf("♟ <b>Матч #%d</b> · %s\n⬜ %s (%s)\n⬛ %s (%s)\n\n%s",
 		g.ID, esc(tcDisplay(g.TimeControl)),
 		mention(*white), esc(white.LichessNick),
-		mention(*black), esc(black.LichessNick))
+		mention(*black), esc(black.LichessNick), statusLine)
 
 	mk := &tele.ReplyMarkup{}
-	mk.Inline(mk.Row(
-		styled(mk.URL("▶ Играть на Lichess", g.LichessURL), styleSuccess),
-		styled(mk.Data("Отменить", cbDecline, strconv.FormatInt(g.ID, 10)), styleDanger),
-	))
+	var kbRows []tele.Row
+	if autoTracked {
+		kbRows = append(kbRows, mk.Row(
+			styled(mk.URL("▶ Играть на Lichess", g.LichessURL), styleSuccess),
+			styled(mk.Data("Отменить", cbDecline, strconv.FormatInt(g.ID, 10)), styleDanger),
+		))
+	} else {
+		// Offline / corporate-network mode: 1-tap finish buttons right under the Fight-Night card!
+		kbRows = append(kbRows, mk.Row(
+			styled(mk.Data("⬜ "+trimRunes(white.DisplayName, 11), cbFinish, fmt.Sprintf("%d:white", g.ID)), styleSuccess),
+			mk.Data("🤝 Ничья", cbFinish, fmt.Sprintf("%d:draw", g.ID)),
+			styled(mk.Data("⬛ "+trimRunes(black.DisplayName, 11), cbFinish, fmt.Sprintf("%d:black", g.ID)), styleSuccess),
+		))
+		var actionRow []tele.Btn
+		if g.LichessURL != "" {
+			actionRow = append(actionRow, mk.URL("▶ Вызвать на Lichess", g.LichessURL))
+		}
+		actionRow = append(actionRow, styled(mk.Data("Отменить", cbDecline, strconv.FormatInt(g.ID, 10)), styleDanger))
+		kbRows = append(kbRows, mk.Row(actionRow...))
+	}
+	mk.Inline(kbRows...)
 
 	// Try Fight-Night PNG matchup card if cards are enabled!
 	if chat.CardsEnabled {
@@ -587,6 +622,42 @@ func (b *Bot) onDeclineCB(c tele.Context) error {
 	}
 	b.editGamePostQuietly(g, label, nil)
 	return c.Respond(&tele.CallbackResponse{Text: "Отменено"})
+}
+
+func (b *Bot) onFinishMatchCB(c tele.Context) error {
+	chat, ok := b.requireGroup(c)
+	if !ok {
+		return c.Respond()
+	}
+	parts := strings.Split(c.Data(), ":")
+	if len(parts) != 2 {
+		return c.Respond()
+	}
+	gameID, _ := strconv.ParseInt(parts[0], 10, 64)
+	outcome := parts[1]
+	if outcome != domain.ResultWhite && outcome != domain.ResultBlack && outcome != domain.ResultDraw {
+		return c.Respond()
+	}
+	g, err := b.st.GameByID(gameID)
+	if err != nil || g.Deleted || (g.Status != storage.StatusPending && g.Status != storage.StatusPlaying) {
+		return c.Respond(&tele.CallbackResponse{Text: "Партия уже закрыта"})
+	}
+	p, _ := b.st.ResolveOrClaimByTg(chat.ChatID, realSender(c).ID, realSender(c).Username)
+	isParticipant := p != nil && (p.ID == g.WhiteID || p.ID == g.BlackID)
+	if !isParticipant && !b.isAdminOrOwner(c) {
+		return b.ephemeral(c, "Записать исход могут только участники матча или админ.")
+	}
+	b.stopWatch(g.ID)
+	if err := b.st.CompleteGame(g.ID, outcome, "manual", "", 0, time.Now().UTC()); err != nil {
+		if errors.Is(err, storage.ErrInvalidState) {
+			return c.Respond(&tele.CallbackResponse{Text: "Уже записано"})
+		}
+		return b.ephemeral(c, "Не удалось записать исход.")
+	}
+	g, _ = b.st.GameByID(g.ID)
+	_ = c.Respond(&tele.CallbackResponse{Text: "Записано"})
+	b.postCompletedGame(g, true)
+	return nil
 }
 
 func (b *Bot) onRematchCB(c tele.Context) error {

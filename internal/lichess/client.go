@@ -27,16 +27,59 @@ var (
 type Client struct {
 	BaseURL string
 	Token   string // optional: enables cancelling open challenges if needed
+	Offline bool   // true: skip all outbound Lichess API calls (corporate/air-gapped networks)
 	HTTP    *http.Client
 }
 
-// NewClient constructs a Lichess API client with sensible timeouts.
-func NewClient(token string) *Client {
-	return &Client{
+// NewClient constructs a Lichess API client with optional token, dedicated proxy URL, and offline mode.
+func NewClient(token string, opts ...ClientOption) *Client {
+	c := &Client{
 		BaseURL: defaultBaseURL,
 		Token:   strings.TrimSpace(token),
-		HTTP:    &http.Client{Timeout: 12 * time.Second},
+		HTTP:    &http.Client{Timeout: 8 * time.Second},
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(c)
+		}
+	}
+	return c
+}
+
+// ClientOption configures NewClient.
+type ClientOption func(*Client)
+
+// WithProxy routes only Lichess API requests through proxyURL (http/https/socks5).
+func WithProxy(proxyURL string) ClientOption {
+	return func(c *Client) {
+		raw := strings.TrimSpace(proxyURL)
+		if raw == "" {
+			return
+		}
+		u, err := url.Parse(raw)
+		if err != nil {
+			return
+		}
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.Proxy = http.ProxyURL(u)
+		c.HTTP = &http.Client{Timeout: 10 * time.Second, Transport: tr}
+	}
+}
+
+// WithOffline disables all outbound Lichess API calls so the bot runs cleanly behind strict firewalls.
+func WithOffline(offline bool) ClientOption {
+	return func(c *Client) {
+		c.Offline = offline
+	}
+}
+
+// FriendChallengeURL returns a direct client-side Lichess friend challenge link (no API call needed).
+func FriendChallengeURL(opponentNick string) string {
+	n := strings.TrimSpace(opponentNick)
+	if n == "" {
+		return defaultBaseURL
+	}
+	return defaultBaseURL + "/?user=" + url.QueryEscape(n) + "#friend"
 }
 
 func (c *Client) base() string {

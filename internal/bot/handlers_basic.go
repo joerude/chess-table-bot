@@ -118,25 +118,38 @@ func (b *Bot) onSetNick(c tele.Context) error {
 	nick := strings.TrimPrefix(fields[0], "@")
 	customName := strings.TrimSpace(strings.Join(fields[1:], " "))
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	profile, err := b.lc.ValidateUser(ctx, nick)
-	if errors.Is(err, lichess.ErrUserNotFound) {
-		return b.ephemeral(c, fmt.Sprintf("Аккаунт <code>%s</code> на Lichess не найден. Проверь написание.", esc(nick)))
-	}
-	if err != nil {
-		log.Printf("validate lichess user %q: %v", nick, err)
-		return b.ephemeral(c, "Lichess сейчас не ответил, попробуй через пару секунд.")
+	canonicalNick := nick
+	var profile *lichess.UserProfile
+	unverified := false
+
+	if b.lc != nil && !b.lc.Offline {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		pCheck, err := b.lc.ValidateUser(ctx, nick)
+		cancel()
+		if errors.Is(err, lichess.ErrUserNotFound) {
+			return b.ephemeral(c, fmt.Sprintf("Аккаунт <code>%s</code> на Lichess не найден. Проверь написание.", esc(nick)))
+		}
+		if err != nil {
+			// Corporate proxy/firewall blocking Lichess: degrade gracefully instead of blocking registration.
+			log.Printf("validate lichess user %q (falling back offline): %v", nick, err)
+			unverified = true
+		} else {
+			profile = pCheck
+			canonicalNick = pCheck.Username
+		}
+	} else {
+		unverified = true
 	}
 
 	var p *storage.Player
+	var err error
 	if customName != "" {
-		p, err = b.st.UpsertPlayerByTgWithName(chat.ChatID, u.ID, u.Username, customName, profile.Username)
+		p, err = b.st.UpsertPlayerByTgWithName(chat.ChatID, u.ID, u.Username, customName, canonicalNick)
 	} else {
-		p, err = b.st.UpsertPlayerByTg(chat.ChatID, u.ID, u.Username, userDisplayName(u), profile.Username)
+		p, err = b.st.UpsertPlayerByTg(chat.ChatID, u.ID, u.Username, userDisplayName(u), canonicalNick)
 	}
 	if errors.Is(err, storage.ErrNickTaken) {
-		return b.ephemeral(c, fmt.Sprintf("Ник <code>%s</code> уже привязан к другому участнику чата.", esc(profile.Username)))
+		return b.ephemeral(c, fmt.Sprintf("Ник <code>%s</code> уже привязан к другому участнику чата.", esc(canonicalNick)))
 	}
 	if err != nil {
 		log.Printf("upsert player: %v", err)
@@ -144,7 +157,7 @@ func (b *Bot) onSetNick(c tele.Context) error {
 	}
 
 	extra := ""
-	if profile.BlitzRating > 0 || profile.RapidRating > 0 {
+	if profile != nil && (profile.BlitzRating > 0 || profile.RapidRating > 0) {
 		var parts []string
 		if profile.BlitzRating > 0 {
 			parts = append(parts, fmt.Sprintf("Блиц %d", profile.BlitzRating))
@@ -153,6 +166,8 @@ func (b *Bot) onSetNick(c tele.Context) error {
 			parts = append(parts, fmt.Sprintf("Рапид %d", profile.RapidRating))
 		}
 		extra = fmt.Sprintf("\nLichess: %s", strings.Join(parts, " · "))
+	} else if unverified {
+		extra = "\n<i>Сохранено без онлайн-проверки Lichess</i>"
 	}
 	msg := fmt.Sprintf("✅ <b>%s</b> привязан к <a href=\"https://lichess.org/@/%s\">%s</a>%s\nМожно вызывать коллег через <code>/play</code>",
 		esc(p.DisplayName), esc(p.LichessNick), esc(p.LichessNick), extra)

@@ -45,6 +45,7 @@ const (
 	cbPlayTarget = "ptarg"  // challenge specific teammate
 	cbAccept     = "acc"    // accept open or targeted challenge
 	cbDecline    = "dec"    // decline/cancel challenge
+	cbFinish     = "fin"    // 1-tap finish button on active match card (white/draw/black)
 	cbRematch    = "rem"    // 1-tap rematch with flipped colors
 	cbDeleteGame = "delg"   // soft-delete completed game
 	cbUndoGame   = "undog"  // restore soft-deleted game
@@ -145,6 +146,7 @@ func (b *Bot) registerRoutes() {
 	b.tb.Handle(&tele.Btn{Unique: cbPlayTarget}, b.onPlayTargetCB)
 	b.tb.Handle(&tele.Btn{Unique: cbAccept}, b.onAcceptCB)
 	b.tb.Handle(&tele.Btn{Unique: cbDecline}, b.onDeclineCB)
+	b.tb.Handle(&tele.Btn{Unique: cbFinish}, b.onFinishMatchCB)
 	b.tb.Handle(&tele.Btn{Unique: cbRematch}, b.onRematchCB)
 	b.tb.Handle(&tele.Btn{Unique: cbDeleteGame}, b.onDeleteGameCB)
 	b.tb.Handle(&tele.Btn{Unique: cbUndoGame}, b.onUndoGameCB)

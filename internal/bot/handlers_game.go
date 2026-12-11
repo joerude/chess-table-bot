@@ -22,6 +22,9 @@ func (b *Bot) onImportGame(c tele.Context) error {
 	if !ok {
 		return nil
 	}
+	if b.lc == nil || b.lc.Offline {
+		return b.ephemeral(c, "Включён режим <code>LICHESS_OFFLINE</code> (нет доступа к Lichess API). Запиши партию кнопками под матчем или через <code>/result</code>.")
+	}
 	raw := strings.TrimSpace(c.Message().Payload)
 	gameID := lichess.ParseGameID(raw)
 	if gameID == "" {
@@ -293,7 +296,7 @@ func (b *Bot) postCompletedGame(g *storage.Game, removeMatchCard bool) {
 func resultMarkup(g *storage.Game) *tele.ReplyMarkup {
 	mk := &tele.ReplyMarkup{}
 	var topRow []tele.Btn
-	if g.LichessURL != "" {
+	if g.LichessID != "" && g.LichessURL != "" {
 		topRow = append(topRow, mk.URL("🔍 Анализ", g.LichessURL))
 	}
 	topRow = append(topRow, styled(mk.Data("🔄 Реванш", cbRematch, strconv.FormatInt(g.ID, 10)), stylePrimary))

@@ -48,7 +48,16 @@ func main() {
 	}
 	defer st.Close()
 
-	lc := lichess.NewClient(os.Getenv("LICHESS_TOKEN"))
+	lichessOffline := strings.EqualFold(strings.TrimSpace(os.Getenv("LICHESS_OFFLINE")), "true") ||
+		strings.TrimSpace(os.Getenv("LICHESS_OFFLINE")) == "1"
+	lc := lichess.NewClient(
+		os.Getenv("LICHESS_TOKEN"),
+		lichess.WithProxy(os.Getenv("LICHESS_PROXY")),
+		lichess.WithOffline(lichessOffline),
+	)
+	if lichessOffline {
+		log.Printf("lichess api: offline mode enabled (manual 1-tap scoring)")
+	}
 
 	adminPass := strings.TrimSpace(os.Getenv("ADMIN_PASSWORD"))
 	var adminSrv *webadmin.Server
