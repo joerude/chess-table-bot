@@ -51,6 +51,7 @@ const (
 	cbUndoGame   = "undog"  // restore soft-deleted game
 	cbStatsTab   = "stab"   // switch /stats tab or player profile
 	cbEloChart   = "echart" // send ELO trajectory PNG
+	cbH2HView    = "h2hv"   // view detailed head-to-head between two players
 	cbResPick    = "rpick"  // manual /result picker steps
 	cbSetting    = "cset"   // toggle chat settings
 	cbQuickPlay  = "qplay"  // welcome quick button -> /play hub
@@ -128,6 +129,8 @@ func (b *Bot) registerRoutes() {
 	b.tb.Handle("/stats", b.onStats)
 	b.tb.Handle("/rating", b.onRating)
 	b.tb.Handle("/me", b.onMe)
+	b.tb.Handle("/profile", b.onProfile)
+	b.tb.Handle("/h2h", b.onH2H)
 	b.tb.Handle("/history", b.onHistory)
 	b.tb.Handle("/weekly", b.onWeekly)
 
@@ -152,6 +155,7 @@ func (b *Bot) registerRoutes() {
 	b.tb.Handle(&tele.Btn{Unique: cbUndoGame}, b.onUndoGameCB)
 	b.tb.Handle(&tele.Btn{Unique: cbStatsTab}, b.onStatsTabCB)
 	b.tb.Handle(&tele.Btn{Unique: cbEloChart}, b.onEloChartCB)
+	b.tb.Handle(&tele.Btn{Unique: cbH2HView}, b.onH2HViewCB)
 	b.tb.Handle(&tele.Btn{Unique: cbResPick}, b.onResultPickCB)
 	b.tb.Handle(&tele.Btn{Unique: cbSetting}, b.onSettingCB)
 	b.tb.Handle(&tele.Btn{Unique: cbQuickPlay}, b.onQuickPlayCB)
@@ -163,13 +167,15 @@ func (b *Bot) registerMenus() {
 		{Text: "play", Description: "Сыграть: открытый вызов, случайный или коллега"},
 		{Text: "random", Description: "Вызвать случайного коллегу"},
 		{Text: "rating", Description: "Рейтинг ELO, корона и пояс"},
-		{Text: "stats", Description: "Таблица, профили, личка H2H, история"},
+		{Text: "players", Description: "Участники лиги и переход в профили"},
+		{Text: "profile", Description: "Профиль игрока (/profile имя или реплай)"},
+		{Text: "h2h", Description: "Личный счёт кто с кем (/h2h имя)"},
+		{Text: "stats", Description: "Таблица, профили и история"},
 		{Text: "me", Description: "Мой профиль и H2H", IsEphemeral: true},
-		{Text: "game", Description: "Записать партию по ссылке Lichess"},
 		{Text: "result", Description: "Записать живую/офисную партию"},
 		{Text: "setnick", Description: "Привязать ник на Lichess", IsEphemeral: true},
 		{Text: "phrase", Description: "Задать фразу победителя", IsEphemeral: true},
-		{Text: "help", Description: "Как пользоваться ботом", IsEphemeral: true},
+		{Text: "help", Description: "Команды бота", IsEphemeral: true},
 	}
 	adminCmds := append(append([]tele.Command(nil), groupCmds...),
 		tele.Command{Text: "settopic", Description: "Привязать бота к этому топику (off — снять)"},

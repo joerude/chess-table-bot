@@ -28,6 +28,189 @@ func (b *Bot) onHistory(c tele.Context) error {
 	return b.sendStatsView(c, "history", 0)
 }
 
+// onProfile opens a teammate's profile (/profile [name/@user/nick] or reply to message) or your own.
+func (b *Bot) onProfile(c tele.Context) error {
+	chat, ok := b.requireGroup(c)
+	if !ok {
+		return nil
+	}
+	var targetID int64
+	query := strings.TrimSpace(c.Message().Payload)
+	if query != "" {
+		p, err := b.st.PlayerByUsernameOrName(chat.ChatID, query)
+		if err != nil {
+			return b.ephemeral(c, fmt.Sprintf("Игрок <code>%s</code> не найден. Посмотри <code>/players</code>.", esc(query)))
+		}
+		targetID = p.ID
+	} else if c.Message().ReplyTo != nil && c.Message().ReplyTo.Sender != nil && !c.Message().ReplyTo.Sender.IsBot {
+		if p, err := b.st.ResolveOrClaimByTg(chat.ChatID, c.Message().ReplyTo.Sender.ID, c.Message().ReplyTo.Sender.Username); err == nil {
+			targetID = p.ID
+		}
+	}
+	if targetID == 0 {
+		if u := realSender(c); u != nil {
+			if p, err := b.st.ResolveOrClaimByTg(chat.ChatID, u.ID, u.Username); err == nil {
+				targetID = p.ID
+			}
+		}
+	}
+	return b.sendStatsView(c, "profile", targetID)
+}
+
+// onH2H shows head-to-head stats: "/h2h" for your matrix, or "/h2h <name/@user>" / reply for a pair breakdown.
+func (b *Bot) onH2H(c tele.Context) error {
+	chat, ok := b.requireGroup(c)
+	if !ok {
+		return nil
+	}
+	u := realSender(c)
+	self, err := b.st.ResolveOrClaimByTg(chat.ChatID, u.ID, u.Username)
+	if err != nil {
+		return b.ephemeral(c, "Сначала привяжи ник: <code>/setnick ТвойНик</code>")
+	}
+
+	var opp *storage.Player
+	query := strings.TrimSpace(c.Message().Payload)
+	if query != "" {
+		opp, err = b.st.PlayerByUsernameOrName(chat.ChatID, query)
+		if err != nil {
+			return b.ephemeral(c, fmt.Sprintf("Игрок <code>%s</code> не найден. Посмотри <code>/players</code>.", esc(query)))
+		}
+	} else if c.Message().ReplyTo != nil && c.Message().ReplyTo.Sender != nil && !c.Message().ReplyTo.Sender.IsBot {
+		rep := c.Message().ReplyTo.Sender
+		if rep.ID != u.ID {
+			opp, _ = b.st.ResolveOrClaimByTg(chat.ChatID, rep.ID, rep.Username)
+		}
+	}
+
+	if opp != nil && opp.ID != self.ID {
+		text, mk := b.buildPairH2HView(chat, self.ID, opp.ID)
+		_, err := b.send(chat.ChatID, text, mk, tele.NoPreview)
+		return err
+	}
+
+	text, mk := b.buildH2HMatrixView(chat.ChatID, self.ID)
+	_, err = b.send(chat.ChatID, text, mk, tele.NoPreview)
+	return err
+}
+
+func (b *Bot) onH2HViewCB(c tele.Context) error {
+	chat, ok := b.requireGroup(c)
+	if !ok {
+		return c.Respond()
+	}
+	parts := strings.Split(c.Data(), ":")
+	if len(parts) != 2 {
+		return c.Respond()
+	}
+	aID, _ := strconv.ParseInt(parts[0], 10, 64)
+	bID, _ := strconv.ParseInt(parts[1], 10, 64)
+	if bID == 0 {
+		text, mk := b.buildH2HMatrixView(chat.ChatID, aID)
+		_ = b.editCallbackMessage(c, text, mk)
+		return c.Respond()
+	}
+	text, mk := b.buildPairH2HView(chat, aID, bID)
+	_ = b.editCallbackMessage(c, text, mk)
+	return c.Respond()
+}
+
+func (b *Bot) buildH2HMatrixView(chatID, selfID int64) (string, *tele.ReplyMarkup) {
+	games, _ := b.st.CompletedDomainGames(chatID)
+	pm, _, _ := b.st.PlayerMap(chatID)
+	h2hList := domain.ComputeH2HAll(games, selfID)
+
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "⚔️ <b>Личный счёт · %s</b>\n\n", esc(pm[selfID].DisplayName))
+	if len(h2hList) == 0 {
+		sb.WriteString("Пока нет сыгранных партий. Жми <code>/play</code>")
+		return sb.String(), nil
+	}
+
+	rawRows := make([][]string, 0, len(h2hList))
+	mk := &tele.ReplyMarkup{}
+	var btns []tele.Btn
+	for _, h := range h2hList {
+		oppName := trimRunes(pm[h.OpponentID].DisplayName, 14)
+		rawRows = append(rawRows, []string{oppName, formatH2HScore(h)})
+		btns = append(btns, mk.Data(trimRunes(pm[h.OpponentID].DisplayName, 12), cbH2HView, fmt.Sprintf("%d:%d", selfID, h.OpponentID)))
+	}
+	for _, line := range alignRows(rawRows, []bool{false, true}) {
+		fmt.Fprintf(&sb, "<code>%s</code>\n", esc(line))
+	}
+	sb.WriteString("\n<i>Нажми на соперника для подробностей</i>")
+
+	var rows []tele.Row
+	for i := 0; i < len(btns); i += 3 {
+		end := i + 3
+		if end > len(btns) {
+			end = len(btns)
+		}
+		rows = append(rows, mk.Row(btns[i:end]...))
+	}
+	mk.Inline(rows...)
+	return sb.String(), mk
+}
+
+func (b *Bot) buildPairH2HView(chat *storage.Chat, aID, bID int64) (string, *tele.ReplyMarkup) {
+	games, _ := b.st.CompletedDomainGames(chat.ChatID)
+	pm, active, _ := b.st.PlayerMap(chat.ChatID)
+	names := make(map[int64]string, len(pm))
+	for id, p := range pm {
+		names[id] = p.DisplayName
+	}
+
+	h := domain.ComputeH2H(games, aID, bID)
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "⚔️ <b>%s vs %s</b>\n\n", esc(pm[aID].DisplayName), esc(pm[bID].DisplayName))
+	if h.Total() == 0 {
+		sb.WriteString("Ещё не встречались за доской.\n")
+	} else {
+		fmt.Fprintf(&sb, "Счёт: <b>%s</b> (%d %s)\n", formatH2HScore(h), h.Total(), plural(h.Total(), "партия", "партии", "партий"))
+		if h.StreakLen >= 2 && h.StreakOwnerID != 0 {
+			fmt.Fprintf(&sb, "Текущая серия: <b>%d</b> за %s\n", h.StreakLen, esc(names[h.StreakOwnerID]))
+		}
+	}
+
+	stakes := stakesLines(games, active, names, aID, bID)
+	if len(stakes) > 0 {
+		sb.WriteString("\n" + strings.Join(stakes, "\n") + "\n")
+	}
+
+	// Show up to 5 most recent games between the pair.
+	var recent []domain.GameRecord
+	for i := len(games) - 1; i >= 0 && len(recent) < 5; i-- {
+		g := games[i]
+		if (g.WhiteID == aID && g.BlackID == bID) || (g.WhiteID == bID && g.BlackID == aID) {
+			recent = append(recent, g)
+		}
+	}
+	if len(recent) > 0 {
+		sb.WriteString("\n<b>Последние встречи</b>\n")
+		for _, g := range recent {
+			score := "½:½"
+			if g.Result == domain.ResultWhite {
+				score = "1:0"
+			} else if g.Result == domain.ResultBlack {
+				score = "0:1"
+			}
+			fmt.Fprintf(&sb, "#%d · %s <b>%s</b> %s · <i>%s</i>\n",
+				g.ID, esc(trimRunes(names[g.WhiteID], 10)), score, esc(trimRunes(names[g.BlackID], 10)), esc(g.TimeControl))
+		}
+	}
+
+	tcCode := chat.DefaultTC
+	if _, valid := domain.ParseTimeControl(tcCode); !valid {
+		tcCode = domain.DefaultTimeControl.Code
+	}
+	mk := &tele.ReplyMarkup{}
+	mk.Inline(mk.Row(
+		styled(mk.Data("⚔️ Вызвать ("+tcCode+")", cbPlayTarget, fmt.Sprintf("%d:%s:keep", bID, tcCode)), stylePrimary),
+		mk.Data("← Все H2H", cbH2HView, fmt.Sprintf("%d:0", aID)),
+	))
+	return sb.String(), mk
+}
+
 func (b *Bot) onMe(c tele.Context) error {
 	chat, ok := b.requireGroup(c)
 	if !ok {
@@ -109,7 +292,17 @@ func (b *Bot) buildStatsView(chatID int64, tab string, targetID int64) (string, 
 			targetID = players[0].ID
 		}
 		text = b.renderProfileText(chatID, targetID)
-		// Add compact player switcher buttons below tabs.
+		// 1-tap challenge button for the viewed player.
+		if targetID != 0 {
+			tcCode := domain.DefaultTimeControl.Code
+			if ch, err := b.st.GetChat(chatID); err == nil && ch.DefaultTC != "" {
+				tcCode = ch.DefaultTC
+			}
+			rows = append(rows, mk.Row(
+				styled(mk.Data("⚔️ Вызвать ("+tcCode+")", cbPlayTarget, fmt.Sprintf("%d:%s:keep", targetID, tcCode)), styleSuccess),
+			))
+		}
+		// Add compact player switcher buttons below.
 		var pBtns []tele.Btn
 		for _, p := range players {
 			lbl := trimRunes(p.DisplayName, 12)

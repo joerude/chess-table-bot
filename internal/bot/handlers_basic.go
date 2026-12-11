@@ -94,11 +94,11 @@ func (b *Bot) onQuickRateCB(c tele.Context) error {
 func (b *Bot) onHelp(c tele.Context) error {
 	text := "♟ <b>Команды</b>\n\n" +
 		"<code>/setnick ник [Имя]</code> — привязать Lichess\n" +
-		"<code>/play</code> — сыграть (вызов, случайный, контроль)\n" +
-		"<code>/random</code> — случайный соперник\n" +
-		"<code>/rating</code> · <code>/me</code> · <code>/stats</code> — рейтинг и H2H\n" +
-		"<code>/game ссылка</code> · <code>/result</code> — импорт или офис\n" +
-		"<code>/phrase текст</code> — фраза под победой"
+		"<code>/play</code> · <code>/random</code> — сыграть или случайный соперник\n" +
+		"<code>/players</code> · <code>/profile [имя]</code> — игроки и профили\n" +
+		"<code>/h2h [имя]</code> · <code>/rating</code> · <code>/stats</code> — личка H2H и рейтинг\n" +
+		"<code>/me</code> · <code>/history</code> · <code>/weekly</code> — мой профиль, история, неделя\n" +
+		"<code>/result</code> · <code>/game ссылка</code> · <code>/phrase текст</code> — офис, импорт, фраза"
 	if b.privately(c, text, nil) {
 		return nil
 	}
@@ -197,6 +197,8 @@ func (b *Bot) onPlayers(c tele.Context) error {
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "👥 <b>Участники лиги (%d)</b>\n\n", len(players))
+	mk := &tele.ReplyMarkup{}
+	var pBtns []tele.Btn
 	for _, p := range players {
 		r, gCount := rs.RatingOf(p.ID)
 		badges := ""
@@ -212,11 +214,24 @@ func (b *Bot) onPlayers(c tele.Context) error {
 		}
 		eloStr := "новый"
 		if gCount > 0 {
-			eloStr = fmt.Sprintf("ELO %d", r)
+			pr := rs.ByPlayer[p.ID]
+			eloStr = fmt.Sprintf("ELO %d (%d-%d-%d)", r, pr.Wins, pr.Draws, pr.Losses)
 		}
 		fmt.Fprintf(&sb, "• <b>%s</b>%s · %s · %s\n", esc(p.DisplayName), badges, nick, eloStr)
+		pBtns = append(pBtns, mk.Data("👤 "+trimRunes(p.DisplayName, 12), cbStatsTab, fmt.Sprintf("p:%d", p.ID)))
 	}
-	_, err = b.quiet(chat.ChatID, sb.String())
+	sb.WriteString("\n<i>Нажми на игрока ниже, чтобы открыть его профиль и H2H</i>")
+
+	var rows []tele.Row
+	for i := 0; i < len(pBtns); i += 3 {
+		end := i + 3
+		if end > len(pBtns) {
+			end = len(pBtns)
+		}
+		rows = append(rows, mk.Row(pBtns[i:end]...))
+	}
+	mk.Inline(rows...)
+	_, err = b.quiet(chat.ChatID, sb.String(), mk)
 	return err
 }
 

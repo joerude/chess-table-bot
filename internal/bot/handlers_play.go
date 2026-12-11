@@ -316,19 +316,20 @@ func (b *Bot) onPlayTargetCB(c tele.Context) error {
 		return nil
 	}
 	parts := strings.Split(c.Data(), ":")
-	if len(parts) != 2 {
+	if len(parts) < 2 {
 		return c.Respond()
 	}
 	oppID, _ := strconv.ParseInt(parts[0], 10, 64)
 	tcCode := parts[1]
+	keepMsg := len(parts) >= 3 && parts[2] == "keep"
 	opp, err := b.st.PlayerByID(oppID)
-	if err != nil || !opp.Active || opp.LichessNick == "" {
+	if err != nil || !opp.Active || (opp.LichessNick == "" && (b.lc == nil || !b.lc.Offline)) {
 		return b.ephemeral(c, "Игрок недоступен или не привязал Lichess.")
 	}
 	if opp.ID == caller.ID {
 		return b.ephemeral(c, "Самому себе вызов кидать нельзя.")
 	}
-	if c.Message() != nil {
+	if !keepMsg && c.Message() != nil {
 		_ = b.tb.Delete(c.Message())
 	}
 	_ = c.Respond()
