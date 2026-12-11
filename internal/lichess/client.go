@@ -73,13 +73,14 @@ func WithOffline(offline bool) ClientOption {
 	}
 }
 
-// FriendChallengeURL returns a direct client-side Lichess friend challenge link (no API call needed).
+// FriendChallengeURL returns the official Lichess App Link / Universal Link for the opponent's profile
+// (https://lichess.org/@/<username>), which opens natively inside the Lichess Android/iOS app when installed.
 func FriendChallengeURL(opponentNick string) string {
 	n := strings.TrimSpace(opponentNick)
 	if n == "" {
 		return defaultBaseURL
 	}
-	return defaultBaseURL + "/?user=" + url.QueryEscape(n) + "#friend"
+	return defaultBaseURL + "/@/" + url.PathEscape(n)
 }
 
 func (c *Client) base() string {
