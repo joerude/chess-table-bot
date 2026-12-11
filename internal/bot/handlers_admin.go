@@ -50,9 +50,14 @@ func (b *Bot) onSetTopic(c tele.Context) error {
 
 	chat.ThreadID = tid
 	if err := b.st.UpdateChat(*chat); err != nil {
+		log.Printf("settopic chat=%d tid=%d: %v", chat.ChatID, tid, err)
 		return b.ephemeral(c, "Не удалось сохранить топик.")
 	}
+	log.Printf("chat %d bound to topic %d", chat.ChatID, tid)
 	_, err = b.sendInThread(chat.ChatID, tid, fmt.Sprintf("✅ Бот привязан к этому топику (<code>%d</code>). В остальных ветках чата команды игнорируются.", tid), tele.Silent, tele.NoPreview)
+	if err != nil {
+		log.Printf("settopic reply chat=%d tid=%d: %v", chat.ChatID, tid, err)
+	}
 	return err
 }
 

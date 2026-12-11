@@ -35,6 +35,11 @@ func (b *Bot) onAddedToGroup(c tele.Context) error {
 		return nil
 	}
 	chat, _ := b.st.EnsureChat(c.Chat().ID, c.Chat().Title)
+	// In forum supergroups (groups with topics), never spam General (# Общие вопросы)
+	// when added: wait for /settopic or /start inside the target chess topic.
+	if c.Chat().IsForum && (chat == nil || chat.ThreadID == 0) {
+		return nil
+	}
 	tid := 0
 	if chat != nil {
 		tid = chat.ThreadID

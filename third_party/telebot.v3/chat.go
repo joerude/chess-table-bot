@@ -45,6 +45,7 @@ type Chat struct {
 	FirstName string `json:"first_name"`
 	LastName  string `json:"last_name"`
 	Username  string `json:"username"`
+	IsForum   bool   `json:"is_forum,omitempty"`
 
 	// Returns only in getChat
 	Bio                      string        `json:"bio,omitempty"`
