@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +14,47 @@ import (
 
 	"github.com/joerude/chess-table-bot/internal/storage"
 )
+
+// onSetTopic locks the bot to the current Telegram Forum topic (or unlocks with "/settopic off").
+func (b *Bot) onSetTopic(c tele.Context) error {
+	if !b.isGroup(c) {
+		return c.Send("Команда работает в групповом чате с топиками.", tele.NoPreview)
+	}
+	if !b.isAdminOrOwner(c) {
+		return b.ephemeral(c, "Привязывать топик может только админ группы или владелец бота.")
+	}
+	chat, err := b.st.EnsureChat(c.Chat().ID, c.Chat().Title)
+	if err != nil {
+		return b.ephemeral(c, "Ошибка базы данных.")
+	}
+
+	arg := strings.ToLower(strings.TrimSpace(c.Message().Payload))
+	if arg == "off" || arg == "reset" || arg == "0" {
+		chat.ThreadID = 0
+		if err := b.st.UpdateChat(*chat); err != nil {
+			return b.ephemeral(c, "Не удалось обновить настройку топика.")
+		}
+		_, err = b.sendInThread(chat.ChatID, incomingThreadID(c), "✅ Привязка к топику снята — бот снова отвечает во всей группе.", tele.Silent, tele.NoPreview)
+		return err
+	}
+
+	tid := incomingThreadID(c)
+	if arg != "" {
+		if parsed, parseErr := strconv.Atoi(arg); parseErr == nil && parsed > 0 {
+			tid = parsed
+		}
+	}
+	if tid == 0 {
+		return b.ephemeral(c, "Отправь <code>/settopic</code> прямо внутри нужного топика (не в General), либо укажи ID: <code>/settopic 123</code>.")
+	}
+
+	chat.ThreadID = tid
+	if err := b.st.UpdateChat(*chat); err != nil {
+		return b.ephemeral(c, "Не удалось сохранить топик.")
+	}
+	_, err = b.sendInThread(chat.ChatID, tid, fmt.Sprintf("✅ Бот привязан к этому топику (<code>%d</code>). В остальных ветках чата команды игнорируются.", tid), tele.Silent, tele.NoPreview)
+	return err
+}
 
 func (b *Bot) onSettings(c tele.Context) error {
 	chat, ok := b.requireGroup(c)
@@ -38,13 +80,19 @@ func (b *Bot) buildSettingsView(chat *storage.Chat, canEdit bool) (string, *tele
 		weeklyTxt = "Выкл"
 	}
 
+	topicTxt := "Вся группа"
+	if chat.ThreadID != 0 {
+		topicTxt = fmt.Sprintf("Топик <code>%d</code> (снять: <code>/settopic off</code>)", chat.ThreadID)
+	}
+
 	text := fmt.Sprintf("⚙️ <b>Настройки чата</b>\n\n"+
 		"• Дефолт контроль: <b>%s</b>\n"+
 		"• Lichess режим: <b>%s</b>\n"+
 		"• PNG-карточки: <b>%s</b>\n"+
 		"• Дайджест недели: <b>%s</b>\n"+
+		"• Топик: %s\n"+
 		"• Часовой пояс: <code>%s</code>",
-		esc(tcDisplay(chat.DefaultTC)), ratedTxt, cardsTxt, weeklyTxt, esc(chat.TZ))
+		esc(tcDisplay(chat.DefaultTC)), ratedTxt, cardsTxt, weeklyTxt, topicTxt, esc(chat.TZ))
 
 	if !canEdit {
 		return text, nil
@@ -140,6 +188,10 @@ func (b *Bot) onBackup(c tele.Context) error {
 		File:     tele.FromDisk(tmp),
 		FileName: filepath.Base(tmp),
 		Caption:  fmt.Sprintf("💾 Бэкап базы chess-table-bot (%s)", time.Now().Format("2006-01-02 15:04")),
+	}
+	if b.isGroup(c) {
+		_, err := b.send(c.Chat().ID, doc, tele.Silent)
+		return err
 	}
 	_, err := b.tb.Send(c.Recipient(), doc, tele.Silent)
 	return err

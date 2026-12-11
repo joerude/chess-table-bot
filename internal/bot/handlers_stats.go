@@ -59,7 +59,7 @@ func (b *Bot) sendStatsView(c tele.Context, tab string, targetID int64) error {
 		}
 	}
 	text, mk := b.buildStatsView(chat.ChatID, tab, targetID)
-	_, err := b.tb.Send(tele.ChatID(chat.ChatID), text, mk, tele.NoPreview)
+	_, err := b.send(chat.ChatID, text, mk, tele.NoPreview)
 	return err
 }
 
@@ -327,7 +327,7 @@ func (b *Bot) onEloChartCB(c tele.Context) error {
 	}
 	_ = c.Respond()
 	photo := &tele.Photo{File: tele.FromReader(bytes.NewReader(pngBytes))}
-	_, err = b.tb.Send(tele.ChatID(chat.ChatID), photo, tele.Silent)
+	_, err = b.send(chat.ChatID, photo, tele.Silent)
 	return err
 }
 
@@ -473,13 +473,13 @@ func (b *Bot) postWeeklyDigest(chat *storage.Chat, silent bool) error {
 				File:    tele.FromReader(bytes.NewReader(pngBytes)),
 				Caption: sb.String(),
 			}
-			_, err = b.tb.Send(tele.ChatID(chat.ChatID), photo, opts...)
+			_, err = b.send(chat.ChatID, photo, opts...)
 			return err
 		}
 	}
 
 	opts = append(opts, tele.NoPreview)
-	_, err := b.tb.Send(tele.ChatID(chat.ChatID), sb.String(), opts...)
+	_, err := b.send(chat.ChatID, sb.String(), opts...)
 	return err
 }
 

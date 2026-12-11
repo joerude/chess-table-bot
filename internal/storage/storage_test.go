@@ -99,6 +99,16 @@ func TestStoreLifecycle(t *testing.T) {
 		t.Fatalf("expected auto-claim by @username, got %+v err=%v", claimed, err)
 	}
 
+	// ThreadID binding persists across updates.
+	c.ThreadID = 42
+	if err := st.UpdateChat(*c); err != nil {
+		t.Fatalf("UpdateChat thread_id: %v", err)
+	}
+	reloaded, err := st.GetChat(chatID)
+	if err != nil || reloaded.ThreadID != 42 {
+		t.Fatalf("expected ThreadID 42, got %+v err=%v", reloaded, err)
+	}
+
 	// Backup works.
 	bak := filepath.Join(t.TempDir(), "backup.db")
 	if err := st.BackupTo(bak); err != nil {

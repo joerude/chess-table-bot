@@ -109,7 +109,7 @@ func (b *Bot) onResult(c tele.Context) error {
 		return b.ephemeral(c, "Для записи нужно минимум 2 игрока в лиге (<code>/setnick</code>).")
 	}
 	mk := b.playerPickerMarkup(players, "w", 0)
-	_, err = b.tb.Send(tele.ChatID(chat.ChatID), "♟ <b>Запись живой партии (офис)</b>\nШаг 1/3 · Кто играл ⬜ белыми?", mk, tele.NoPreview)
+	_, err = b.send(chat.ChatID, "♟ <b>Запись живой партии (офис)</b>\nШаг 1/3 · Кто играл ⬜ белыми?", mk, tele.NoPreview)
 	return err
 }
 
@@ -278,7 +278,7 @@ func (b *Bot) postCompletedGame(g *storage.Game, removeMatchCard bool) {
 		b.editGamePostQuietly(g, fmt.Sprintf("✅ Матч #%d завершён", g.ID), nil)
 	}
 
-	msg, err := b.tb.Send(tele.ChatID(g.ChatID), text, mk, tele.NoPreview)
+	msg, err := b.send(g.ChatID, text, mk, tele.NoPreview)
 	if err != nil {
 		log.Printf("postCompletedGame.send: %v", err)
 		return

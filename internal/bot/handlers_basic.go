@@ -19,21 +19,30 @@ func (b *Bot) onStart(c tele.Context) error {
 	if !b.isGroup(c) {
 		return b.onHelp(c)
 	}
-	if _, ok := b.requireGroup(c); !ok {
+	chat, ok := b.requireGroup(c)
+	if !ok {
 		return nil
 	}
-	return b.sendWelcome(c.Chat().ID)
+	tid := chat.ThreadID
+	if tid == 0 {
+		tid = incomingThreadID(c)
+	}
+	return b.sendWelcome(chat.ChatID, tid)
 }
 
 func (b *Bot) onAddedToGroup(c tele.Context) error {
 	if !b.isGroup(c) {
 		return nil
 	}
-	_, _ = b.st.EnsureChat(c.Chat().ID, c.Chat().Title)
-	return b.sendWelcome(c.Chat().ID)
+	chat, _ := b.st.EnsureChat(c.Chat().ID, c.Chat().Title)
+	tid := 0
+	if chat != nil {
+		tid = chat.ThreadID
+	}
+	return b.sendWelcome(c.Chat().ID, tid)
 }
 
-func (b *Bot) sendWelcome(chatID int64) error {
+func (b *Bot) sendWelcome(chatID int64, threadID int) error {
 	text := "♟ <b>Шахматная лига</b>\n\n" +
 		"1. <code>/setnick ник [Имя]</code> — привязать Lichess\n" +
 		"2. <code>/play</code> — вызов коллеге, открытый или случайный\n" +
@@ -43,7 +52,7 @@ func (b *Bot) sendWelcome(chatID int64) error {
 		styled(mk.Data("♟ Сыграть", cbQuickPlay), stylePrimary),
 		mk.Data("🏆 Рейтинг", cbQuickRate),
 	))
-	_, err := b.quiet(chatID, text, mk)
+	_, err := b.sendInThread(chatID, threadID, text, mk, tele.Silent, tele.NoPreview)
 	return err
 }
 
@@ -62,7 +71,7 @@ func (b *Bot) onQuickPlayCB(c tele.Context) error {
 	}
 	text, mk := b.buildPlayHub(chat.ChatID, caller.ID, tcCode, false)
 	_ = c.Respond()
-	_, err := b.tb.Send(tele.ChatID(chat.ChatID), text, mk, tele.NoPreview)
+	_, err := b.send(chat.ChatID, text, mk, tele.NoPreview)
 	return err
 }
 
@@ -73,7 +82,7 @@ func (b *Bot) onQuickRateCB(c tele.Context) error {
 	}
 	text, mk := b.buildStatsView(chat.ChatID, "rating", 0)
 	_ = c.Respond()
-	_, err := b.tb.Send(tele.ChatID(chat.ChatID), text, mk, tele.NoPreview)
+	_, err := b.send(chat.ChatID, text, mk, tele.NoPreview)
 	return err
 }
 

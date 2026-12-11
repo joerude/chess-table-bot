@@ -38,6 +38,7 @@ type Chat struct {
 	RatedDefault bool
 	CardsEnabled bool
 	WeeklyDigest bool
+	ThreadID     int // 0 = whole group; >0 = bound to a single Telegram Forum topic
 }
 
 // Open initializes SQLite (WAL, single open connection) and applies schema.sql.
@@ -68,6 +69,11 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(schemaSQL); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
+	}
+	// Idempotent migrations for databases created before newer columns existed.
+	if _, err := db.Exec(`ALTER TABLE chats ADD COLUMN thread_id INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		db.Close()
+		return nil, fmt.Errorf("migrate chats.thread_id: %w", err)
 	}
 	return &Store{db: db, path: path}, nil
 }
@@ -107,9 +113,9 @@ func (s *Store) GetChat(chatID int64) (*Chat, error) {
 	var c Chat
 	var rated, cards, weekly int
 	err := s.db.QueryRow(`
-		SELECT chat_id, title, tz, default_tc, rated_default, cards_enabled, weekly_digest
+		SELECT chat_id, title, tz, default_tc, rated_default, cards_enabled, weekly_digest, thread_id
 		FROM chats WHERE chat_id = ?
-	`, chatID).Scan(&c.ChatID, &c.Title, &c.TZ, &c.DefaultTC, &rated, &cards, &weekly)
+	`, chatID).Scan(&c.ChatID, &c.Title, &c.TZ, &c.DefaultTC, &rated, &cards, &weekly, &c.ThreadID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -125,7 +131,7 @@ func (s *Store) GetChat(chatID int64) (*Chat, error) {
 // ListChats returns all registered chats.
 func (s *Store) ListChats() ([]Chat, error) {
 	rows, err := s.db.Query(`
-		SELECT chat_id, title, tz, default_tc, rated_default, cards_enabled, weekly_digest
+		SELECT chat_id, title, tz, default_tc, rated_default, cards_enabled, weekly_digest, thread_id
 		FROM chats ORDER BY chat_id
 	`)
 	if err != nil {
@@ -136,7 +142,7 @@ func (s *Store) ListChats() ([]Chat, error) {
 	for rows.Next() {
 		var c Chat
 		var rated, cards, weekly int
-		if err := rows.Scan(&c.ChatID, &c.Title, &c.TZ, &c.DefaultTC, &rated, &cards, &weekly); err != nil {
+		if err := rows.Scan(&c.ChatID, &c.Title, &c.TZ, &c.DefaultTC, &rated, &cards, &weekly, &c.ThreadID); err != nil {
 			return nil, err
 		}
 		c.RatedDefault = rated != 0
@@ -151,9 +157,9 @@ func (s *Store) ListChats() ([]Chat, error) {
 func (s *Store) UpdateChat(c Chat) error {
 	_, err := s.db.Exec(`
 		UPDATE chats
-		SET tz = ?, default_tc = ?, rated_default = ?, cards_enabled = ?, weekly_digest = ?
+		SET tz = ?, default_tc = ?, rated_default = ?, cards_enabled = ?, weekly_digest = ?, thread_id = ?
 		WHERE chat_id = ?
-	`, c.TZ, c.DefaultTC, boolInt(c.RatedDefault), boolInt(c.CardsEnabled), boolInt(c.WeeklyDigest), c.ChatID)
+	`, c.TZ, c.DefaultTC, boolInt(c.RatedDefault), boolInt(c.CardsEnabled), boolInt(c.WeeklyDigest), c.ThreadID, c.ChatID)
 	return err
 }
 

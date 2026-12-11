@@ -460,6 +460,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		ch.RatedDefault = r.FormValue("rated_default") == "1"
 		ch.CardsEnabled = r.FormValue("cards_enabled") == "1"
 		ch.WeeklyDigest = r.FormValue("weekly_digest") == "1"
+		if rawTid := strings.TrimSpace(r.FormValue("thread_id")); rawTid != "" {
+			if tid, err := strconv.Atoi(rawTid); err == nil && tid >= 0 {
+				ch.ThreadID = tid
+			}
+		} else {
+			ch.ThreadID = 0
+		}
 		if err := s.st.UpdateChat(*ch); err != nil {
 			redirectWith(w, r, "/settings", chatID, "", "Ошибка сохранения")
 			return

@@ -609,6 +609,10 @@
           <label for="tz">Часовой пояс (IANA)</label>
           <input id="tz" name="tz" value="{{.CurrentChat.TZ}}">
         </div>
+        <div class="field">
+          <label for="thread_id">ID топика Telegram (0 для всей группы)</label>
+          <input id="thread_id" name="thread_id" type="number" min="0" value="{{.CurrentChat.ThreadID}}">
+        </div>
         <label class="check-row"><input type="checkbox" name="rated_default" value="1" {{if .CurrentChat.RatedDefault}}checked{{end}}> Рейтинговые партии на Lichess по умолчанию</label>
         <label class="check-row"><input type="checkbox" name="cards_enabled" value="1" {{if .CurrentChat.CardsEnabled}}checked{{end}}> PNG-карточки (афиша матча и постер недели)</label>
         <label class="check-row"><input type="checkbox" name="weekly_digest" value="1" {{if .CurrentChat.WeeklyDigest}}checked{{end}}> Понедельничный дайджест в 09:30</label>

@@ -37,13 +37,16 @@ func rawMarkup(markup *tele.ReplyMarkup) *tele.ReplyMarkup {
 	return &out
 }
 
-func sendEphemeralParams(chatID, receiverID int64, cbID string, replyEphemeralID int, text string, markup *tele.ReplyMarkup) map[string]any {
+func sendEphemeralParams(chatID, receiverID int64, threadID int, cbID string, replyEphemeralID int, text string, markup *tele.ReplyMarkup) map[string]any {
 	p := map[string]any{
 		"chat_id":                      chatID,
 		"text":                         text,
 		"parse_mode":                   tele.ModeHTML,
 		"link_preview_options":         noPreview,
 		"ephemeral_message_parameters": ephemeralParams{ReceiverUserID: receiverID, CallbackQueryID: cbID},
+	}
+	if threadID != 0 {
+		p["message_thread_id"] = threadID
 	}
 	if replyEphemeralID != 0 {
 		p["reply_parameters"] = ephemeralReply{EphemeralMessageID: replyEphemeralID}
@@ -69,8 +72,8 @@ func editEphemeralTextParams(chatID, receiverID int64, ephemeralID int, text str
 	return p
 }
 
-func (b *Bot) sendEphemeral(chatID, receiverID int64, cbID string, replyEphemeralID int, text string, markup *tele.ReplyMarkup) (int, error) {
-	data, err := b.tb.Raw("sendMessage", sendEphemeralParams(chatID, receiverID, cbID, replyEphemeralID, text, markup))
+func (b *Bot) sendEphemeral(chatID, receiverID int64, threadID int, cbID string, replyEphemeralID int, text string, markup *tele.ReplyMarkup) (int, error) {
+	data, err := b.tb.Raw("sendMessage", sendEphemeralParams(chatID, receiverID, threadID, cbID, replyEphemeralID, text, markup))
 	if err != nil {
 		return 0, err
 	}

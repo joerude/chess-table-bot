@@ -131,6 +131,7 @@ func (b *Bot) registerRoutes() {
 	b.tb.Handle("/weekly", b.onWeekly)
 
 	// Admin & backup.
+	b.tb.Handle("/settopic", b.onSetTopic)
 	b.tb.Handle("/settings", b.onSettings)
 	b.tb.Handle("/removeplayer", b.onRemovePlayer)
 	b.tb.Handle("/backup", b.onBackup)
@@ -169,6 +170,7 @@ func (b *Bot) registerMenus() {
 		{Text: "help", Description: "Как пользоваться ботом", IsEphemeral: true},
 	}
 	adminCmds := append(append([]tele.Command(nil), groupCmds...),
+		tele.Command{Text: "settopic", Description: "Привязать бота к этому топику (off — снять)"},
 		tele.Command{Text: "settings", Description: "Настройки чата"},
 		tele.Command{Text: "removeplayer", Description: "Скрыть игрока"},
 		tele.Command{Text: "backup", Description: "Скачать базу SQLite"},
@@ -189,6 +191,13 @@ func (b *Bot) isGroup(c tele.Context) bool {
 	return ch != nil && (ch.Type == tele.ChatGroup || ch.Type == tele.ChatSuperGroup)
 }
 
+func incomingThreadID(c tele.Context) int {
+	if m := c.Message(); m != nil {
+		return m.ThreadID
+	}
+	return 0
+}
+
 func (b *Bot) requireGroup(c tele.Context) (*storage.Chat, bool) {
 	if !b.isGroup(c) {
 		_ = c.Send("Бот работает в групповом чате команды. Добавь меня в группу и напиши /start.", tele.NoPreview)
@@ -198,6 +207,12 @@ func (b *Bot) requireGroup(c tele.Context) (*storage.Chat, bool) {
 	if err != nil {
 		log.Printf("ensureChat: %v", err)
 		_ = b.ephemeral(c, "Ошибка базы данных, попробуй ещё раз.")
+		return nil, false
+	}
+	if chat.ThreadID != 0 && incomingThreadID(c) != chat.ThreadID {
+		if c.Callback() != nil {
+			_ = c.Respond()
+		}
 		return nil, false
 	}
 	return chat, true
@@ -225,9 +240,34 @@ func (b *Bot) isAdminOrOwner(c tele.Context) bool {
 	return m.Role == tele.Creator || m.Role == tele.Administrator
 }
 
+func (b *Bot) chatThreadID(chatID int64) int {
+	if b.st == nil {
+		return 0
+	}
+	ch, err := b.st.GetChat(chatID)
+	if err != nil {
+		return 0
+	}
+	return ch.ThreadID
+}
+
+// send routes a group message into the chat's bound Forum topic (if set), preserving HTML ParseMode.
+func (b *Bot) send(chatID int64, what any, opts ...any) (*tele.Message, error) {
+	return b.sendInThread(chatID, b.chatThreadID(chatID), what, opts...)
+}
+
+func (b *Bot) sendInThread(chatID int64, threadID int, what any, opts ...any) (*tele.Message, error) {
+	if threadID != 0 {
+		// Prepend SendOptions with ParseMode so subsequent tele.NoPreview/Silent/ReplyMarkup merge onto it.
+		base := &tele.SendOptions{ParseMode: tele.ModeHTML, ThreadID: threadID}
+		opts = append([]any{base}, opts...)
+	}
+	return b.tb.Send(tele.ChatID(chatID), what, opts...)
+}
+
 func (b *Bot) quiet(chatID int64, text string, opts ...any) (*tele.Message, error) {
 	sendOpts := append([]any{tele.Silent, tele.NoPreview}, opts...)
-	return b.tb.Send(tele.ChatID(chatID), text, sendOpts...)
+	return b.send(chatID, text, sendOpts...)
 }
 
 func userDisplayName(u *tele.User) string {

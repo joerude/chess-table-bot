@@ -73,7 +73,7 @@ func (b *Bot) onPlay(c tele.Context) error {
 
 	// Default: 1-screen low-cognitive-load /play hub.
 	text, mk := b.buildPlayHub(chat.ChatID, caller.ID, tcCode, false)
-	_, err := b.tb.Send(tele.ChatID(chat.ChatID), text, mk, tele.NoPreview)
+	_, err := b.send(chat.ChatID, text, mk, tele.NoPreview)
 	return err
 }
 
@@ -257,7 +257,7 @@ func (b *Bot) onPlayOpenCB(c tele.Context) error {
 	// Transform the /play hub message directly into the open challenge card to avoid extra clutter!
 	if err := c.Edit(text, mk, tele.NoPreview); err == nil && c.Message() != nil {
 		_ = b.st.SetGamePost(g.ID, c.Message().ID, false)
-	} else if msg, sendErr := b.tb.Send(tele.ChatID(chat.ChatID), text, mk, tele.NoPreview); sendErr == nil {
+	} else if msg, sendErr := b.send(chat.ChatID, text, mk, tele.NoPreview); sendErr == nil {
 		_ = b.st.SetGamePost(g.ID, msg.ID, false)
 	}
 	return c.Respond()
@@ -378,7 +378,7 @@ func (b *Bot) sendTargetedChallengeWithTag(c tele.Context, chat *storage.Chat, c
 		styled(mk.Data("⚔️ Принять", cbAccept, strconv.FormatInt(g.ID, 10)), styleSuccess),
 		styled(mk.Data("Отказ", cbDecline, strconv.FormatInt(g.ID, 10)), styleDanger),
 	))
-	msg, err := b.tb.Send(tele.ChatID(chat.ChatID), sb.String(), mk, tele.NoPreview)
+	msg, err := b.send(chat.ChatID, sb.String(), mk, tele.NoPreview)
 	if err != nil {
 		return err
 	}
@@ -538,7 +538,7 @@ func (b *Bot) publishActiveMatchCard(chat *storage.Chat, g *storage.Game, white,
 			if c != nil && c.Message() != nil && c.Message().ID != 0 {
 				_ = b.tb.Delete(c.Message())
 			}
-			if msg, sendErr := b.tb.Send(tele.ChatID(chat.ChatID), photo, mk); sendErr == nil {
+			if msg, sendErr := b.send(chat.ChatID, photo, mk); sendErr == nil {
 				_ = b.st.SetGamePost(g.ID, msg.ID, true)
 				return
 			}
@@ -554,7 +554,7 @@ func (b *Bot) publishActiveMatchCard(chat *storage.Chat, g *storage.Game, white,
 			return
 		}
 	}
-	if msg, err := b.tb.Send(tele.ChatID(chat.ChatID), caption, mk, tele.NoPreview); err == nil {
+	if msg, err := b.send(chat.ChatID, caption, mk, tele.NoPreview); err == nil {
 		_ = b.st.SetGamePost(g.ID, msg.ID, false)
 	}
 }

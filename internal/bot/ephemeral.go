@@ -53,7 +53,17 @@ func (b *Bot) ephemeral(c tele.Context, text string, opts ...any) error {
 		return nil
 	}
 	sendOpts := append([]any{tele.NoPreview}, opts...)
-	msg, err := b.tb.Send(c.Recipient(), text, sendOpts...)
+	var msg *tele.Message
+	var err error
+	if ch := c.Chat(); ch != nil && (ch.Type == tele.ChatGroup || ch.Type == tele.ChatSuperGroup) {
+		tid := b.chatThreadID(ch.ID)
+		if tid == 0 {
+			tid = incomingThreadID(c)
+		}
+		msg, err = b.sendInThread(ch.ID, tid, text, sendOpts...)
+	} else {
+		msg, err = b.tb.Send(c.Recipient(), text, sendOpts...)
+	}
 	if err != nil {
 		return err
 	}
@@ -83,7 +93,11 @@ func (b *Bot) sendPrivately(c tele.Context, text string, markup *tele.ReplyMarku
 	if route == routeLegacy {
 		return false
 	}
-	if _, err := b.sendEphemeral(chat.ID, u.ID, cbID, replyID, text, markup); err != nil {
+	tid := b.chatThreadID(chat.ID)
+	if tid == 0 {
+		tid = incomingThreadID(c)
+	}
+	if _, err := b.sendEphemeral(chat.ID, u.ID, tid, cbID, replyID, text, markup); err != nil {
 		log.Printf("ephemeral send (route %d): %v", route, err)
 		return false
 	}

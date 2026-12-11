@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS chats (
     rated_default INTEGER NOT NULL DEFAULT 0,
     cards_enabled INTEGER NOT NULL DEFAULT 1,
     weekly_digest INTEGER NOT NULL DEFAULT 1,
+    thread_id     INTEGER NOT NULL DEFAULT 0,
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
