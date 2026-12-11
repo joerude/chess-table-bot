@@ -101,7 +101,7 @@ func (b *Bot) onImportGame(c tele.Context) error {
 	return nil
 }
 
-// onResult starts a compact in-place manual recording picker (e.g. live office OTB chess).
+// onResult starts a compact in-place manual recording picker (defaults to OTB untimed, or optional "/result 5+0").
 func (b *Bot) onResult(c tele.Context) error {
 	chat, ok := b.requireGroup(c)
 	if !ok {
@@ -111,21 +111,27 @@ func (b *Bot) onResult(c tele.Context) error {
 	if err != nil || len(players) < 2 {
 		return b.ephemeral(c, "Для записи нужно минимум 2 игрока в лиге (<code>/setnick</code>).")
 	}
-	mk := b.playerPickerMarkup(players, "w", 0)
-	_, err = b.send(chat.ChatID, "♟ <b>Запись живой партии (офис)</b>\nШаг 1/3 · Кто играл ⬜ белыми?", mk, tele.NoPreview)
+	tcCode := "OTB"
+	if arg := strings.TrimSpace(c.Message().Payload); arg != "" {
+		if tc, ok := domain.ParseTimeControl(arg); ok {
+			tcCode = tc.Code
+		}
+	}
+	mk := b.playerPickerMarkup(players, "w", 0, tcCode)
+	_, err = b.send(chat.ChatID, fmt.Sprintf("♟ <b>Запись партии · %s</b>\nШаг 1/3 · Кто играл ⬜ белыми?", esc(tcDisplay(tcCode))), mk, tele.NoPreview)
 	return err
 }
 
-func (b *Bot) playerPickerMarkup(players []storage.Player, step string, excludeID int64) *tele.ReplyMarkup {
+func (b *Bot) playerPickerMarkup(players []storage.Player, step string, excludeID int64, tcCode string) *tele.ReplyMarkup {
 	mk := &tele.ReplyMarkup{}
 	var btns []tele.Btn
 	for _, p := range players {
 		if p.ID == excludeID {
 			continue
 		}
-		payload := fmt.Sprintf("%s:%d", step, p.ID)
+		payload := fmt.Sprintf("%s:%d:%s", step, p.ID, tcCode)
 		if step == "b" {
-			payload = fmt.Sprintf("b:%d:%d", excludeID, p.ID)
+			payload = fmt.Sprintf("b:%d:%d:%s", excludeID, p.ID, tcCode)
 		}
 		btns = append(btns, mk.Data(trimRunes(p.DisplayName, 16), cbResPick, payload))
 	}
@@ -155,25 +161,33 @@ func (b *Bot) onResultPickCB(c tele.Context) error {
 	parts := strings.Split(data, ":")
 	switch parts[0] {
 	case "w":
-		if len(parts) != 2 {
+		if len(parts) < 2 {
 			return c.Respond()
 		}
 		whiteID, _ := strconv.ParseInt(parts[1], 10, 64)
+		tcCode := "OTB"
+		if len(parts) >= 3 && parts[2] != "" {
+			tcCode = parts[2]
+		}
 		white, err := b.st.PlayerByID(whiteID)
 		if err != nil {
 			return c.Respond(&tele.CallbackResponse{Text: "Игрок не найден"})
 		}
 		players, _ := b.st.ListPlayers(chat.ChatID, true)
-		mk := b.playerPickerMarkup(players, "b", whiteID)
-		_ = c.Edit(fmt.Sprintf("♟ <b>Живая партия</b>\n⬜ Белые: <b>%s</b>\n\nШаг 2/3 · Кто играл ⬛ чёрными?", esc(white.DisplayName)), mk, tele.NoPreview)
+		mk := b.playerPickerMarkup(players, "b", whiteID, tcCode)
+		_ = c.Edit(fmt.Sprintf("♟ <b>Запись партии · %s</b>\n⬜ Белые: <b>%s</b>\n\nШаг 2/3 · Кто играл ⬛ чёрными?", esc(tcDisplay(tcCode)), esc(white.DisplayName)), mk, tele.NoPreview)
 		return c.Respond()
 
 	case "b":
-		if len(parts) != 3 {
+		if len(parts) < 3 {
 			return c.Respond()
 		}
 		whiteID, _ := strconv.ParseInt(parts[1], 10, 64)
 		blackID, _ := strconv.ParseInt(parts[2], 10, 64)
+		tcCode := "OTB"
+		if len(parts) >= 4 && parts[3] != "" {
+			tcCode = parts[3]
+		}
 		white, err1 := b.st.PlayerByID(whiteID)
 		black, err2 := b.st.PlayerByID(blackID)
 		if err1 != nil || err2 != nil {
@@ -182,29 +196,33 @@ func (b *Bot) onResultPickCB(c tele.Context) error {
 		mk := &tele.ReplyMarkup{}
 		mk.Inline(
 			mk.Row(
-				styled(mk.Data("⬜ "+trimRunes(white.DisplayName, 12), cbResPick, fmt.Sprintf("o:%d:%d:white", whiteID, blackID)), styleSuccess),
-				styled(mk.Data("⬛ "+trimRunes(black.DisplayName, 12), cbResPick, fmt.Sprintf("o:%d:%d:black", whiteID, blackID)), styleSuccess),
+				styled(mk.Data("⬜ "+trimRunes(white.DisplayName, 12), cbResPick, fmt.Sprintf("o:%d:%d:white:%s", whiteID, blackID, tcCode)), styleSuccess),
+				styled(mk.Data("⬛ "+trimRunes(black.DisplayName, 12), cbResPick, fmt.Sprintf("o:%d:%d:black:%s", whiteID, blackID, tcCode)), styleSuccess),
 			),
 			mk.Row(
-				styled(mk.Data("🤝 Ничья", cbResPick, fmt.Sprintf("o:%d:%d:draw", whiteID, blackID)), stylePrimary),
+				styled(mk.Data("🤝 Ничья", cbResPick, fmt.Sprintf("o:%d:%d:draw:%s", whiteID, blackID, tcCode)), stylePrimary),
 				styled(mk.Data("Отмена", cbResPick, "cancel"), styleDanger),
 			),
 		)
-		_ = c.Edit(fmt.Sprintf("♟ <b>Живая партия</b>\n⬜ <b>%s</b> vs ⬛ <b>%s</b>\n\nШаг 3/3 · Кто победил?", esc(white.DisplayName), esc(black.DisplayName)), mk, tele.NoPreview)
+		_ = c.Edit(fmt.Sprintf("♟ <b>Запись партии · %s</b>\n⬜ <b>%s</b> vs ⬛ <b>%s</b>\n\nШаг 3/3 · Кто победил?", esc(tcDisplay(tcCode)), esc(white.DisplayName), esc(black.DisplayName)), mk, tele.NoPreview)
 		return c.Respond()
 
 	case "o":
-		if len(parts) != 4 {
+		if len(parts) < 4 {
 			return c.Respond()
 		}
 		whiteID, _ := strconv.ParseInt(parts[1], 10, 64)
 		blackID, _ := strconv.ParseInt(parts[2], 10, 64)
 		outcome := parts[3]
+		tcCode := "OTB"
+		if len(parts) >= 5 && parts[4] != "" {
+			tcCode = parts[4]
+		}
 		if outcome != domain.ResultWhite && outcome != domain.ResultBlack && outcome != domain.ResultDraw {
 			return c.Respond()
 		}
 		var creatorID int64
-		if p, err := b.st.PlayerByTg(chat.ChatID, realSender(c).ID); err == nil {
+		if p, err := b.st.ResolveOrClaimByTg(chat.ChatID, realSender(c).ID, realSender(c).Username); err == nil {
 			creatorID = p.ID
 		}
 		g, err := b.st.CreateGame(storage.Game{
@@ -214,7 +232,7 @@ func (b *Bot) onResultPickCB(c tele.Context) error {
 			Status:      storage.StatusCompleted,
 			Result:      outcome,
 			Termination: "manual",
-			TimeControl: "OTB",
+			TimeControl: tcCode,
 			Source:      "manual",
 			CreatedBy:   creatorID,
 			CompletedAt: time.Now().UTC(),

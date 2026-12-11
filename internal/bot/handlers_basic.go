@@ -92,13 +92,19 @@ func (b *Bot) onQuickRateCB(c tele.Context) error {
 }
 
 func (b *Bot) onHelp(c tele.Context) error {
-	text := "♟ <b>Команды</b>\n\n" +
+	text := "♟ <b>Команды</b>\n" +
 		"<code>/setnick ник [Имя]</code> — привязать Lichess\n" +
 		"<code>/play</code> · <code>/random</code> — сыграть или случайный соперник\n" +
-		"<code>/players</code> · <code>/profile [имя]</code> — игроки и профили\n" +
-		"<code>/h2h [имя]</code> · <code>/rating</code> · <code>/stats</code> — личка H2H и рейтинг\n" +
-		"<code>/me</code> · <code>/history</code> · <code>/weekly</code> — мой профиль, история, неделя\n" +
-		"<code>/result</code> · <code>/game ссылка</code> · <code>/phrase текст</code> — офис, импорт, фраза"
+		"<code>/result [5+0]</code> — записать партию (по умолчанию офис без часов)\n" +
+		"<code>/players</code> · <code>/profile [имя]</code> · <code>/h2h [имя]</code> — игроки и личка\n" +
+		"<code>/rating [blitz|rapid|bullet|otb]</code> · <code>/stats</code> · <code>/me</code>\n" +
+		"<code>/phrase текст</code> · <code>/weekly</code> · <code>/history</code>\n\n" +
+		"<b>FAQ</b>\n" +
+		"• <b>Офлайн без часов?</b> Жми <code>/result</code> → Белые → Чёрные → исход (пойдёт в рейтинг «Офис» и Общий). С контролем: <code>/result 10+0</code>.\n" +
+		"• <b>Игра на Lichess с телефона?</b> Через <code>/play</code> жми «▶ Вызвать на Lichess» (откроет приложение), после партии отметь исход в 1 тап под карточкой.\n" +
+		"• <b>Как считается рейтинг?</b> ELO со старта 1000, отдельно для Пули, Блица, Рапида, Офиса + Общий.\n" +
+		"• <b>Корона 👑 и Пояс 🥋?</b> Корона у №1 по ELO. Пояс забирает тот, кто обыграл чемпиона (ничья = защита).\n" +
+		"• <b>Записали ошибочно?</b> Кнопка <code>🗑</code> под постом (есть возврат <code>↩️</code>, ELO пересчитается сам)."
 	if b.privately(c, text, nil) {
 		return nil
 	}
