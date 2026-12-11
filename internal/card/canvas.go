@@ -33,7 +33,7 @@ var (
 	dividerColor  = rgb(0xe6dfd4) // quiet grid / divider
 	inkMain       = rgb(0x1f1b16) // primary walnut ink
 	inkHeading    = rgb(0x1b5e3a) // tournament felt green heading
-	inkMuted      = rgb(0x7b7266) // warm muted meta ink
+	inkMuted      = rgb(0x6c6358) // warm muted meta ink (>=5.4:1 WCAG AA on paper & ivory)
 	inkOnDark     = rgb(0xf7f4ee) // ivory ink on walnut
 	inkMutedDark  = rgb(0xaaa194) // warm muted ink on walnut
 	accentPrimary = rgb(0x1b5e3a) // tournament felt green
