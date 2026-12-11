@@ -3,29 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Chess Table — Админка</title>
+  <meta name="description" content="Админ-панель корпоративной шахматной лиги Chess Table: игроки, партии, рейтинг ELO, Пояс чемпиона и настройки чата.">
+  <title>Chess Table: Админка</title>
   <style>
+    /* Hallmark · custom · warm chess club (walnut, ivory & tournament felt) · light */
     :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
       --bg: #f7f4ee;
       --card: #fdfbf7;
+      --input-bg: #fcfaf5;
       --raised: #efe9df;
+      --raised-hover: #e5ddd0;
+      --row-hover: rgba(239, 233, 223, 0.45);
       --ink: #1f1b16;
+      --ink-hover: #332c24;
       --ink-2: #5e554a;
       --muted: #7b7266;
+      --on-dark: #fdfbf7;
       --hairline: rgba(31, 27, 22, 0.10);
       --hairline-strong: rgba(31, 27, 22, 0.18);
+      --swatch-w-edge: rgba(31, 27, 22, 0.35);
+      --card-shadow: rgba(31, 27, 22, 0.04);
       --accent: #1b5e3a;
+      --accent-hover: #154b2e;
+      --accent-ink: #14452b;
       --accent-soft: #e6f0ea;
+      --accent-border: rgba(27, 94, 58, 0.22);
       --brass: #8c6223;
       --brass-soft: #f5ebd8;
+      --brass-border: rgba(140, 98, 35, 0.22);
       --danger: #b91c1c;
+      --danger-ink: #8c1616;
       --danger-soft: #fbeaea;
+      --danger-border: rgba(185, 28, 28, 0.24);
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
     * { box-sizing: border-box; }
+    html, body { overflow-x: clip; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+      font-family: var(--font-sans);
       font-size: 14px;
       line-height: 20px;
       background: var(--bg);
@@ -48,14 +66,14 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       font-size: 16px;
       font-weight: 600;
       color: var(--ink);
       text-decoration: none;
     }
     .brand-meta {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: var(--font-mono);
       font-size: 12px;
       font-weight: 400;
       color: var(--muted);
@@ -64,7 +82,7 @@
     nav a {
       color: var(--ink-2);
       text-decoration: none;
-      padding: 6px 12px;
+      padding: 8px 12px;
       border-radius: 8px;
       font-size: 14px;
       font-weight: 500;
@@ -91,29 +109,35 @@
     }
     h1 {
       margin: 0;
+      min-width: 0;
       font-size: 24px;
       line-height: 28px;
       font-weight: 500;
       letter-spacing: -0.01em;
+      overflow-wrap: break-word;
+      text-wrap: balance;
     }
     h2 {
       margin: 0 0 16px;
+      min-width: 0;
       font-size: 15px;
       line-height: 20px;
       font-weight: 600;
       color: var(--ink);
+      overflow-wrap: break-word;
+      text-wrap: balance;
     }
 
     /* Flash notices */
     .flash {
       padding: 12px 16px;
-      border-radius: 10px;
+      border-radius: 8px;
       margin-bottom: 20px;
       font-size: 13px;
       border: 1px solid var(--hairline);
     }
-    .flash.ok { background: var(--accent-soft); color: #14452b; border-color: rgba(27, 94, 58, 0.22); }
-    .flash.err { background: var(--danger-soft); color: #8c1616; border-color: rgba(185, 28, 28, 0.22); }
+    .flash.ok { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent-border); }
+    .flash.err { background: var(--danger-soft); color: var(--danger-ink); border-color: var(--danger-border); }
 
     /* Rhythm grid: compact 4-up stats above asymmetric content */
     .stats-grid {
@@ -141,14 +165,14 @@
       border-radius: 12px;
       padding: 20px;
       margin-bottom: 16px;
-      box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
+      box-shadow: 0 1px 2px var(--card-shadow);
     }
     .stat-card {
       background: var(--card);
       border: 1px solid var(--hairline);
       border-radius: 12px;
       padding: 16px 20px;
-      box-shadow: 0 1px 2px rgba(31, 27, 22, 0.04);
+      box-shadow: 0 1px 2px var(--card-shadow);
     }
     .stat-label {
       font-size: 12px;
@@ -163,6 +187,7 @@
       margin-top: 8px;
       color: var(--ink);
       font-variant-numeric: tabular-nums;
+      overflow-wrap: break-word;
     }
     .stat-val.text-val { font-size: 20px; line-height: 28px; }
     .stat-sub {
@@ -177,7 +202,7 @@
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td {
       text-align: left;
-      padding: 10px 12px;
+      padding: 8px 12px;
       border-bottom: 1px solid var(--hairline);
       vertical-align: middle;
     }
@@ -189,7 +214,7 @@
       background: transparent;
     }
     tbody tr { transition: background-color 120ms var(--ease); }
-    tbody tr:hover { background: rgba(239, 233, 223, 0.45); }
+    tbody tr:hover { background: var(--row-hover); }
     tbody tr:last-child td { border-bottom: 0; }
     tr.deleted { opacity: 0.46; }
     tr.deleted td:nth-child(2) { text-decoration: line-through; }
@@ -200,16 +225,16 @@
       width: 10px;
       height: 10px;
       border-radius: 2px;
-      margin-right: 6px;
+      margin-right: 8px;
       vertical-align: -1px;
     }
-    .swatch.w { background: #ffffff; border: 1px solid rgba(31, 27, 22, 0.35); }
-    .swatch.b { background: #1f1b16; border: 1px solid #1f1b16; }
+    .swatch.w { background: var(--input-bg); border: 1px solid var(--swatch-w-edge); }
+    .swatch.b { background: var(--ink); border: 1px solid var(--ink); }
 
     /* Quiet flat tags */
     .tag {
       display: inline-block;
-      padding: 2px 8px;
+      padding: 4px 8px;
       border-radius: 6px;
       font-size: 12px;
       line-height: 16px;
@@ -219,10 +244,10 @@
       border: 1px solid var(--hairline);
       font-variant-numeric: tabular-nums;
     }
-    .tag.accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(27, 94, 58, 0.2); }
-    .tag.brass { background: var(--brass-soft); color: var(--brass); border-color: rgba(140, 98, 35, 0.22); }
+    .tag.accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+    .tag.brass { background: var(--brass-soft); color: var(--brass); border-color: var(--brass-border); }
 
-    /* Controls: 36px height, 8px radius, visible focus ring */
+    /* Controls: 36px height, 8px radius, full interactive & disabled states */
     input, select {
       height: 36px;
       padding: 0 12px;
@@ -231,13 +256,17 @@
       font-size: 13px;
       font-family: inherit;
       color: var(--ink);
-      background: #ffffff;
+      background: var(--input-bg);
       transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
     }
     input[type="checkbox"] { height: auto; width: auto; padding: 0; accent-color: var(--accent); }
     input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
+    }
+    input:disabled, select:disabled, button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
     }
     button {
       height: 36px;
@@ -249,35 +278,49 @@
       font-family: inherit;
       cursor: pointer;
       background: var(--ink);
-      color: #fdfbf7;
+      color: var(--on-dark);
       transition: background-color 140ms var(--ease), transform 120ms var(--ease), border-color 140ms var(--ease);
     }
-    button:hover { background: #332c24; }
-    button:active { transform: scale(0.98); }
-    button.accent { background: var(--accent); color: #fdfbf7; }
-    button.accent:hover { background: #154b2e; }
+    button:hover:not(:disabled) { background: var(--ink-hover); }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button.accent { background: var(--accent); color: var(--on-dark); }
+    button.accent:hover:not(:disabled) { background: var(--accent-hover); }
     button.secondary {
       background: var(--raised);
       color: var(--ink);
       border-color: var(--hairline-strong);
     }
-    button.secondary:hover { background: #e5ddd0; }
+    button.secondary:hover:not(:disabled) { background: var(--raised-hover); }
     button.danger {
       background: transparent;
       color: var(--danger);
-      border-color: rgba(185, 28, 28, 0.28);
+      border-color: var(--danger-border);
     }
-    button.danger:hover { background: var(--danger-soft); }
+    button.danger:hover:not(:disabled) { background: var(--danger-soft); }
 
     .row-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .muted { color: var(--muted); font-size: 13px; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .mono { font-family: var(--font-mono); font-size: 12px; }
     .link { color: var(--accent); text-decoration: none; font-weight: 500; }
     .link:hover { text-decoration: underline; }
-    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field { display: flex; flex-direction: column; gap: 8px; }
     .field label { font-size: 13px; font-weight: 500; color: var(--ink-2); }
     .check-row { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); }
     .hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+    .stack-16 { display: flex; flex-direction: column; gap: 16px; }
+    .mb-0 { margin-bottom: 0; }
+    .m-0 { margin: 0; }
+    .w-sm { width: 80px; }
+    .w-md { width: 136px; }
+    .w-lg { width: 160px; }
+    .settings-card { max-width: 520px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -315,7 +358,7 @@
   {{if not .CurrentChat}}
     <div class="card">
       <h2>Чаты не подключены</h2>
-      <p class="muted" style="margin:0;">Добавь бота в групповой чат команды и отправь <span class="mono">/start</span> — после этого лига появится здесь.</p>
+      <p class="muted m-0">Добавь бота в групповой чат команды и отправь <span class="mono">/start</span>. После этого лига появится здесь.</p>
     </div>
 
   {{else if eq .Section "dashboard"}}
@@ -335,18 +378,18 @@
       </div>
       <div class="stat-card">
         <div class="stat-label">Корона ELO</div>
-        <div class="stat-val text-val">{{if .CrownName}}{{.CrownName}}{{else}}—{{end}}</div>
+        <div class="stat-val text-val">{{if .CrownName}}{{.CrownName}}{{else}}Нет{{end}}</div>
         <div class="stat-sub">Лидер лестницы</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Пояс чемпиона</div>
-        <div class="stat-val text-val">{{if .BeltName}}{{.BeltName}}{{else}}—{{end}}</div>
+        <div class="stat-val text-val">{{if .BeltName}}{{.BeltName}}{{else}}Нет{{end}}</div>
         <div class="stat-sub">{{if .BeltName}}Защит подряд: {{.BeltDefs}}{{else}}Вакантен{{end}}</div>
       </div>
     </div>
 
     <div class="split-grid">
-      <div class="card" style="margin-bottom:0;">
+      <div class="card mb-0">
         <h2>Рейтинг ELO</h2>
         {{if .Ladder}}
         <div class="table-wrap">
@@ -370,10 +413,10 @@
             </tbody>
           </table>
         </div>
-        {{else}}<p class="muted" style="margin:0;">Партий пока нет.</p>{{end}}
+        {{else}}<p class="muted m-0">Партий пока нет.</p>{{end}}
       </div>
 
-      <div class="card" style="margin-bottom:0;">
+      <div class="card mb-0">
         <h2>Последние партии</h2>
         {{if .Games}}
         <div class="table-wrap">
@@ -394,7 +437,7 @@
             </tbody>
           </table>
         </div>
-        {{else}}<p class="muted" style="margin:0;">Пусто.</p>{{end}}
+        {{else}}<p class="muted m-0">Пусто.</p>{{end}}
       </div>
     </div>
 
@@ -413,7 +456,7 @@
         <input name="username" placeholder="Telegram @username">
         <button type="submit" class="accent">Добавить</button>
       </form>
-      <p class="hint">При указании Telegram <span class="mono">@username</span> участник сможет сразу жать <span class="mono">/play</span> — его <span class="mono">tg_id</span> привяжется автоматически при первом действии.</p>
+      <p class="hint">При указании Telegram <span class="mono">@username</span> участник сможет сразу жать <span class="mono">/play</span>: его <span class="mono">tg_id</span> привяжется автоматически при первом действии.</p>
     </div>
 
     <div class="card">
@@ -428,10 +471,10 @@
                 <input type="hidden" name="chat_id" value="{{$.ChatID}}">
                 <input type="hidden" name="id" value="{{.ID}}">
                 <td class="mono muted">#{{.ID}}{{if .TgID}}<div>{{.TgID}}</div>{{end}}</td>
-                <td><input name="display_name" value="{{.DisplayName}}" style="width:136px;"></td>
-                <td><input name="lichess_nick" value="{{.LichessNick}}" style="width:136px;"></td>
-                <td><input name="username" value="{{.Username}}" placeholder="@username" style="width:124px;"></td>
-                <td><input name="phrase" value="{{.Phrase}}" placeholder="Фраза" style="width:160px;"></td>
+                <td><input name="display_name" value="{{.DisplayName}}" class="w-md"></td>
+                <td><input name="lichess_nick" value="{{.LichessNick}}" class="w-md"></td>
+                <td><input name="username" value="{{.Username}}" placeholder="@username" class="w-md"></td>
+                <td><input name="phrase" value="{{.Phrase}}" placeholder="Фраза" class="w-lg"></td>
                 <td>
                   <select name="active">
                     <option value="1" {{if .Active}}selected{{end}}>Активен</option>
@@ -454,7 +497,7 @@
     </div>
 
     <div class="split-grid">
-      <div class="card" style="margin-bottom:0;">
+      <div class="card mb-0">
         <h2>Записать партию вручную</h2>
         <form method="post" action="/games/create" class="row-form">
           <input type="hidden" name="chat_id" value="{{.ChatID}}">
@@ -471,13 +514,13 @@
             <option value="draw">½:½ (Ничья)</option>
             <option value="black">0:1 (Чёрные)</option>
           </select>
-          <input name="time_control" value="OTB" style="width:88px;" placeholder="5+0 / OTB">
-          <input name="opening" placeholder="Дебют" style="width:140px;">
+          <input name="time_control" value="OTB" class="w-sm" placeholder="5+0 / OTB">
+          <input name="opening" placeholder="Дебют" class="w-md">
           <button type="submit" class="accent">Записать</button>
         </form>
       </div>
 
-      <div class="card" style="margin-bottom:0;">
+      <div class="card mb-0">
         <h2>Импорт с Lichess</h2>
         <form method="post" action="/games/import" class="row-form">
           <input type="hidden" name="chat_id" value="{{.ChatID}}">
@@ -513,8 +556,8 @@
                     <option value="draw" {{if eq .Result "draw"}}selected{{end}}>½:½</option>
                     <option value="black" {{if eq .Result "black"}}selected{{end}}>0:1</option>
                   </select>
-                  <input name="time_control" value="{{.TimeControl}}" style="width:76px;">
-                  <input name="opening" value="{{.Opening}}" style="width:148px;" placeholder="Дебют">
+                  <input name="time_control" value="{{.TimeControl}}" class="w-sm">
+                  <input name="opening" value="{{.Opening}}" class="w-md" placeholder="Дебют">
                   <button type="submit" class="secondary">Правка</button>
                 </form>
                 {{else}}
@@ -548,8 +591,8 @@
       <span class="muted">{{if .CurrentChat.Title}}{{.CurrentChat.Title}}{{else}}Чат {{.ChatID}}{{end}}</span>
     </div>
 
-    <div class="card" style="max-width:520px;">
-      <form method="post" action="/settings" style="display:flex;flex-direction:column;gap:16px;">
+    <div class="card settings-card">
+      <form method="post" action="/settings" class="stack-16">
         <input type="hidden" name="chat_id" value="{{.ChatID}}">
         <div class="field">
           <label for="default_tc">Контроль по умолчанию</label>
@@ -566,7 +609,7 @@
         <label class="check-row"><input type="checkbox" name="rated_default" value="1" {{if .CurrentChat.RatedDefault}}checked{{end}}> Рейтинговые партии на Lichess по умолчанию</label>
         <label class="check-row"><input type="checkbox" name="cards_enabled" value="1" {{if .CurrentChat.CardsEnabled}}checked{{end}}> PNG-карточки (афиша матча и постер недели)</label>
         <label class="check-row"><input type="checkbox" name="weekly_digest" value="1" {{if .CurrentChat.WeeklyDigest}}checked{{end}}> Понедельничный дайджест в 09:30</label>
-        <div style="padding-top:4px;"><button type="submit" class="accent">Сохранить</button></div>
+        <div><button type="submit" class="accent">Сохранить</button></div>
       </form>
     </div>
   {{end}}
