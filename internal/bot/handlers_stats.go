@@ -17,15 +17,21 @@ import (
 )
 
 func (b *Bot) onStats(c tele.Context) error {
-	return b.sendStatsView(c, "rating", 0)
+	return b.sendStatsView(c, "rating", 0, domain.SpeedAll)
 }
 
 func (b *Bot) onRating(c tele.Context) error {
-	return b.sendStatsView(c, "rating", 0)
+	speed := domain.SpeedAll
+	if arg := strings.TrimSpace(c.Message().Payload); arg != "" {
+		if parsed, ok := domain.ParseSpeedCategory(arg); ok {
+			speed = parsed
+		}
+	}
+	return b.sendStatsView(c, "rating", 0, speed)
 }
 
 func (b *Bot) onHistory(c tele.Context) error {
-	return b.sendStatsView(c, "history", 0)
+	return b.sendStatsView(c, "history", 0, domain.SpeedAll)
 }
 
 // onProfile opens a teammate's profile (/profile [name/@user/nick] or reply to message) or your own.
@@ -54,7 +60,7 @@ func (b *Bot) onProfile(c tele.Context) error {
 			}
 		}
 	}
-	return b.sendStatsView(c, "profile", targetID)
+	return b.sendStatsView(c, "profile", targetID, domain.SpeedAll)
 }
 
 // onH2H shows head-to-head stats: "/h2h" for your matrix, or "/h2h <name/@user>" / reply for a pair breakdown.
@@ -172,7 +178,7 @@ func (b *Bot) buildPairH2HView(chat *storage.Chat, aID, bID int64) (string, *tel
 		}
 	}
 
-	stakes := stakesLines(games, active, names, aID, bID)
+	stakes := stakesLines(games, active, names, aID, bID, domain.SpeedOfTimeControl(chat.DefaultTC))
 	if len(stakes) > 0 {
 		sb.WriteString("\n" + strings.Join(stakes, "\n") + "\n")
 	}
@@ -228,20 +234,20 @@ func (b *Bot) onMe(c tele.Context) error {
 			return nil
 		}
 	}
-	return b.sendStatsView(c, "profile", p.ID)
+	return b.sendStatsView(c, "profile", p.ID, domain.SpeedAll)
 }
 
-func (b *Bot) sendStatsView(c tele.Context, tab string, targetID int64) error {
+func (b *Bot) sendStatsView(c tele.Context, tab string, targetID int64, speed domain.SpeedCategory) error {
 	chat, ok := b.requireGroup(c)
 	if !ok {
 		return nil
 	}
 	if tab == "profile" && targetID == 0 {
-		if p, err := b.st.PlayerByTg(chat.ChatID, realSender(c).ID); err == nil {
+		if p, err := b.st.ResolveOrClaimByTg(chat.ChatID, realSender(c).ID, realSender(c).Username); err == nil {
 			targetID = p.ID
 		}
 	}
-	text, mk := b.buildStatsView(chat.ChatID, tab, targetID)
+	text, mk := b.buildStatsView(chat.ChatID, tab, targetID, speed)
 	_, err := b.send(chat.ChatID, text, mk, tele.NoPreview)
 	return err
 }
@@ -254,20 +260,30 @@ func (b *Bot) onStatsTabCB(c tele.Context) error {
 	data := c.Data()
 	tab := data
 	var targetID int64
-	if strings.HasPrefix(data, "p:") {
+	speed := domain.SpeedAll
+	switch {
+	case strings.HasPrefix(data, "p:"):
 		tab = "profile"
 		targetID, _ = strconv.ParseInt(strings.TrimPrefix(data, "p:"), 10, 64)
-	} else if tab == "profile" {
-		if p, err := b.st.PlayerByTg(chat.ChatID, realSender(c).ID); err == nil {
+	case strings.HasPrefix(data, "r:"):
+		tab = "rating"
+		if parsed, ok := domain.ParseSpeedCategory(strings.TrimPrefix(data, "r:")); ok {
+			speed = parsed
+		}
+	case tab == "profile":
+		if p, err := b.st.ResolveOrClaimByTg(chat.ChatID, realSender(c).ID, realSender(c).Username); err == nil {
 			targetID = p.ID
 		}
 	}
-	text, mk := b.buildStatsView(chat.ChatID, tab, targetID)
+	text, mk := b.buildStatsView(chat.ChatID, tab, targetID, speed)
 	_ = b.editCallbackMessage(c, text, mk)
 	return c.Respond()
 }
 
-func (b *Bot) buildStatsView(chatID int64, tab string, targetID int64) (string, *tele.ReplyMarkup) {
+func (b *Bot) buildStatsView(chatID int64, tab string, targetID int64, speed domain.SpeedCategory) (string, *tele.ReplyMarkup) {
+	if speed == "" {
+		speed = domain.SpeedAll
+	}
 	mk := &tele.ReplyMarkup{}
 	var rows []tele.Row
 
@@ -322,22 +338,54 @@ func (b *Bot) buildStatsView(chatID int64, tab string, targetID int64) (string, 
 	case "history":
 		text = b.renderHistoryText(chatID)
 	default:
-		text = b.renderRatingText(chatID)
-		rows = append(rows, mk.Row(mk.Data("📈 График ELO", cbEloChart, "elo")))
+		text = b.renderRatingText(chatID, speed)
+		// Speed filter switcher (Overall + Bullet/Blitz/Rapid + Classical/OTB if played).
+		games, _ := b.st.CompletedDomainGames(chatID)
+		activeSpeeds := domain.ActiveSpeedCategories(games)
+		filterList := []domain.SpeedCategory{domain.SpeedAll, domain.SpeedBullet, domain.SpeedBlitz, domain.SpeedRapid}
+		for _, s := range activeSpeeds {
+			if s == domain.SpeedClassical || s == domain.SpeedOTB {
+				filterList = append(filterList, s)
+			}
+		}
+		var speedBtns []tele.Btn
+		for _, s := range filterList {
+			lbl := s.Label()
+			if s != domain.SpeedAll {
+				lbl = s.Emoji() + " " + lbl
+			}
+			btn := mk.Data(lbl, cbStatsTab, "r:"+string(s))
+			if s == speed {
+				btn = disabled(btn)
+			}
+			speedBtns = append(speedBtns, btn)
+		}
+		if len(speedBtns) <= 4 {
+			rows = append(rows, mk.Row(speedBtns...))
+		} else {
+			rows = append(rows, mk.Row(speedBtns[:4]...), mk.Row(speedBtns[4:]...))
+		}
+		rows = append(rows, mk.Row(mk.Data("📈 График ELO ("+speed.Label()+")", cbEloChart, string(speed))))
 	}
 
 	mk.Inline(rows...)
 	return text, mk
 }
 
-func (b *Bot) renderRatingText(chatID int64) string {
-	games, _ := b.st.CompletedDomainGames(chatID)
+func (b *Bot) renderRatingText(chatID int64, speed domain.SpeedCategory) string {
+	allGames, _ := b.st.CompletedDomainGames(chatID)
+	games := domain.FilterGamesBySpeed(allGames, speed)
 	pm, active, _ := b.st.PlayerMap(chatID)
 	rs := domain.ComputeRatings(games, active)
-	belt := domain.ComputeBelt(games, active)
+	belt := domain.ComputeBelt(allGames, active)
+
+	header := "🏆 <b>Рейтинг ELO · Общий</b>"
+	if speed != "" && speed != domain.SpeedAll {
+		header = fmt.Sprintf("%s <b>Рейтинг ELO · %s</b>", speed.Emoji(), speed.Label())
+	}
 
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "🏆 <b>Рейтинг ELO</b> · %d %s\n", len(games), plural(len(games), "партия", "партии", "партий"))
+	fmt.Fprintf(&sb, "%s · %d %s\n", header, len(games), plural(len(games), "партия", "партии", "партий"))
 	if belt.HolderID != 0 {
 		holder := pm[belt.HolderID].DisplayName
 		def := ""
@@ -349,7 +397,11 @@ func (b *Bot) renderRatingText(chatID int64) string {
 	sb.WriteString("\n")
 
 	if len(rs.Ladder) == 0 {
-		sb.WriteString("Пока нет сыгранных партий. Запускай первую через <code>/play</code>")
+		if speed != "" && speed != domain.SpeedAll {
+			fmt.Fprintf(&sb, "В категории «%s» партий пока нет.", speed.Label())
+		} else {
+			sb.WriteString("Пока нет сыгранных партий. Запускай первую через <code>/play</code>")
+		}
 		return sb.String()
 	}
 
@@ -418,12 +470,24 @@ func (b *Bot) renderProfileText(chatID, playerID int64) string {
 		return sb.String()
 	}
 
+	// Per-speed ELO breakdown (Bullet / Blitz / Rapid / Classical / OTB).
+	var speedParts []string
+	for _, s := range domain.AllSpeedCategories {
+		sr := domain.ComputeRatingsBySpeed(games, active, s)
+		if spr := sr.ByPlayer[playerID]; spr != nil && spr.Games > 0 {
+			speedParts = append(speedParts, fmt.Sprintf("%s %s: <b>%d</b> (%d)", s.Emoji(), s.Label(), spr.Rating, spr.Games))
+		}
+	}
+	if len(speedParts) > 0 {
+		fmt.Fprintf(&sb, "\n%s\n", strings.Join(speedParts, " · "))
+	}
+
 	winrate := (float64(pr.Wins) + 0.5*float64(pr.Draws)) / float64(pr.Games) * 100
 	rankStr := ""
 	if rank > 0 {
 		rankStr = fmt.Sprintf(" (#%d)", rank)
 	}
-	fmt.Fprintf(&sb, "\nELO: <b>%d</b>%s · %d %s (%.0f%%)\n", rating, rankStr, pr.Games, plural(pr.Games, "партия", "партии", "партий"), winrate)
+	fmt.Fprintf(&sb, "Общий ELO: <b>%d</b>%s · %d %s (%.0f%%)\n", rating, rankStr, pr.Games, plural(pr.Games, "партия", "партии", "партий"), winrate)
 	fmt.Fprintf(&sb, "Счёт: <b>%d</b> В · <b>%d</b> Н · <b>%d</b> П", pr.Wins, pr.Draws, pr.Losses)
 	if pr.BestStreak >= 2 {
 		fmt.Fprintf(&sb, " · макс. серия: %d", pr.BestStreak)
@@ -490,7 +554,12 @@ func (b *Bot) onEloChartCB(c tele.Context) error {
 	if !ok {
 		return c.Respond()
 	}
-	games, _ := b.st.CompletedDomainGames(chat.ChatID)
+	speed := domain.SpeedAll
+	if parsed, ok := domain.ParseSpeedCategory(c.Data()); ok {
+		speed = parsed
+	}
+	allGames, _ := b.st.CompletedDomainGames(chat.ChatID)
+	games := domain.FilterGamesBySpeed(allGames, speed)
 	pm, active, _ := b.st.PlayerMap(chat.ChatID)
 	rs := domain.ComputeRatings(games, active)
 	if len(rs.Ladder) == 0 {
@@ -509,9 +578,13 @@ func (b *Bot) onEloChartCB(c tele.Context) error {
 			Rating: pr.Rating,
 		})
 	}
+	title := "Динамика рейтинга ELO"
+	if speed != domain.SpeedAll {
+		title += " · " + speed.Label()
+	}
 	pngBytes, err := card.RenderEloChart(card.EloChart{
-		Title:    "Динамика рейтинга ELO",
-		Subtitle: fmt.Sprintf("%d %s в лиге", len(games), plural(len(games), "партия", "партии", "партий")),
+		Title:    title,
+		Subtitle: fmt.Sprintf("%d %s", len(games), plural(len(games), "партия", "партии", "партий")),
 		Series:   series,
 	})
 	if err != nil {

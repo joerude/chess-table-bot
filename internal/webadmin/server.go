@@ -138,6 +138,12 @@ type gameRow struct {
 	Deleted     bool
 }
 
+type speedTab struct {
+	Code   string
+	Label  string
+	Active bool
+}
+
 type pageData struct {
 	Section     string
 	Commit      string
@@ -148,6 +154,8 @@ type pageData struct {
 	FlashErr    string
 	Players     []storage.Player
 	Ladder      []ladderRow
+	SpeedTabs   []speedTab
+	SpeedLabel  string
 	Games       []gameRow
 	TotalGames  int
 	ActiveCount int
@@ -217,16 +225,25 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := s.baseData(r, "dashboard")
+	speed := domain.SpeedAll
+	if parsed, ok := domain.ParseSpeedCategory(r.URL.Query().Get("speed")); ok {
+		speed = parsed
+	}
+	d.SpeedLabel = speed.Label()
+	for _, sc := range append([]domain.SpeedCategory{domain.SpeedAll}, domain.AllSpeedCategories...) {
+		d.SpeedTabs = append(d.SpeedTabs, speedTab{Code: string(sc), Label: sc.Label(), Active: sc == speed})
+	}
 	if d.ChatID != 0 {
 		pm, active, _ := s.st.PlayerMap(d.ChatID)
-		games, _ := s.st.CompletedDomainGames(d.ChatID)
-		rs := domain.ComputeRatings(games, active)
-		belt := domain.ComputeBelt(games, active)
+		allGames, _ := s.st.CompletedDomainGames(d.ChatID)
+		rsAll := domain.ComputeRatings(allGames, active)
+		rs := domain.ComputeRatingsBySpeed(allGames, active, speed)
+		belt := domain.ComputeBelt(allGames, active)
 
-		d.TotalGames = len(games)
+		d.TotalGames = len(allGames)
 		d.ActiveCount = len(active)
-		if rs.CrownID != 0 {
-			d.CrownName = pm[rs.CrownID].DisplayName
+		if rsAll.CrownID != 0 {
+			d.CrownName = pm[rsAll.CrownID].DisplayName
 		}
 		if belt.HolderID != 0 {
 			d.BeltName = pm[belt.HolderID].DisplayName

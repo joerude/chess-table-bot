@@ -85,7 +85,7 @@ func (b *Bot) onQuickRateCB(c tele.Context) error {
 	if !ok {
 		return c.Respond()
 	}
-	text, mk := b.buildStatsView(chat.ChatID, "rating", 0)
+	text, mk := b.buildStatsView(chat.ChatID, "rating", 0, domain.SpeedAll)
 	_ = c.Respond()
 	_, err := b.send(chat.ChatID, text, mk, tele.NoPreview)
 	return err

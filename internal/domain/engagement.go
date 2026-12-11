@@ -75,6 +75,7 @@ func PickRandomOpponent(selfID int64, activeIDs []int64, lastOppID int64, randIn
 
 // GameDrama holds all post-game narrative highlights derived purely from history.
 type GameDrama struct {
+	Speed        SpeedCategory // rating pool of this match (Bullet/Blitz/Rapid/Classical/OTB)
 	WhiteBefore  int
 	BlackBefore  int
 	WhiteAfter   int
@@ -102,18 +103,25 @@ type GameDrama struct {
 }
 
 // AnalyzeGameDrama compares league state before and after game (the last element of allGames).
+// ELO deltas and upset checks use the match's own speed rating pool (Bullet/Blitz/Rapid/etc.),
+// while overall Crown, Lineal Belt, streaks, and milestones span the league.
 func AnalyzeGameDrama(beforeGames, allGames []GameRecord, active map[int64]bool, game GameRecord) GameDrama {
+	speed := SpeedOfTimeControl(game.TimeControl)
+	prevSpeedR := ComputeRatingsBySpeed(beforeGames, active, speed)
+	curSpeedR := ComputeRatingsBySpeed(allGames, active, speed)
+
 	prevR := ComputeRatings(beforeGames, active)
 	curR := ComputeRatings(allGames, active)
 	prevB := ComputeBelt(beforeGames, active)
 	curB := ComputeBelt(allGames, active)
 
-	wb, _ := prevR.RatingOf(game.WhiteID)
-	bb, _ := prevR.RatingOf(game.BlackID)
-	wa, _ := curR.RatingOf(game.WhiteID)
-	ba, _ := curR.RatingOf(game.BlackID)
+	wb, _ := prevSpeedR.RatingOf(game.WhiteID)
+	bb, _ := prevSpeedR.RatingOf(game.BlackID)
+	wa, _ := curSpeedR.RatingOf(game.WhiteID)
+	ba, _ := curSpeedR.RatingOf(game.BlackID)
 
 	d := GameDrama{
+		Speed:        speed,
 		WhiteBefore:  wb,
 		BlackBefore:  bb,
 		WhiteAfter:   wa,
@@ -124,7 +132,7 @@ func AnalyzeGameDrama(beforeGames, allGames []GameRecord, active map[int64]bool,
 		NewCrownID:   curR.CrownID,
 		BeltHolderID: curB.HolderID,
 		BeltDefenses: curB.Defenses,
-		EnteredTop3:  PodiumChanges(prevR, curR),
+		EnteredTop3:  PodiumChanges(prevSpeedR, curSpeedR),
 	}
 
 	if curR.CrownID != 0 && curR.CrownID != prevR.CrownID && len(allGames) >= 3 {
@@ -142,8 +150,8 @@ func AnalyzeGameDrama(beforeGames, allGames []GameRecord, active map[int64]bool,
 	winnerID := game.WinnerID()
 	loserID := game.LoserID()
 	if winnerID != 0 {
-		winnerBefore, _ := prevR.RatingOf(winnerID)
-		loserBefore, _ := prevR.RatingOf(loserID)
+		winnerBefore, _ := prevSpeedR.RatingOf(winnerID)
+		loserBefore, _ := prevSpeedR.RatingOf(loserID)
 		if gap := loserBefore - winnerBefore; gap >= UpsetMinGap {
 			d.Upset = true
 			d.UpsetGap = gap

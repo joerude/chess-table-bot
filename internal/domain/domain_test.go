@@ -128,6 +128,28 @@ func TestAnalyzeGameDramaUpsetStopKranMiniature(t *testing.T) {
 	}
 }
 
+func TestPerSpeedRatingPools(t *testing.T) {
+	games := []GameRecord{
+		{ID: 1, WhiteID: 1, BlackID: 2, Result: ResultWhite, TimeControl: "1+0"},  // Bullet
+		{ID: 2, WhiteID: 1, BlackID: 2, Result: ResultBlack, TimeControl: "5+0"},  // Blitz
+		{ID: 3, WhiteID: 1, BlackID: 2, Result: ResultWhite, TimeControl: "10+0"}, // Rapid
+	}
+	active := map[int64]bool{1: true, 2: true}
+	bullet := ComputeRatingsBySpeed(games, active, SpeedBullet)
+	blitz := ComputeRatingsBySpeed(games, active, SpeedBlitz)
+	rapid := ComputeRatingsBySpeed(games, active, SpeedRapid)
+
+	if bullet.CrownID != 1 || blitz.CrownID != 2 || rapid.CrownID != 1 {
+		t.Fatalf("expected separate leaders (bullet=1 blitz=2 rapid=1), got %d/%d/%d", bullet.CrownID, blitz.CrownID, rapid.CrownID)
+	}
+	if bullet.ByPlayer[1].Games != 1 || blitz.ByPlayer[1].Games != 1 || rapid.ByPlayer[1].Games != 1 {
+		t.Fatalf("expected 1 game per pool")
+	}
+	if SpeedOfTimeControl("2+1") != SpeedBullet || SpeedOfTimeControl("3+2") != SpeedBlitz || SpeedOfTimeControl("15+10") != SpeedRapid || SpeedOfTimeControl("OTB") != SpeedOTB {
+		t.Fatalf("unexpected speed classification")
+	}
+}
+
 func TestParseTimeControl(t *testing.T) {
 	cases := map[string]string{
 		"3+2":       "3+2",

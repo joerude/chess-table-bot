@@ -151,8 +151,9 @@ func formatH2HScore(h domain.H2HRecord) string {
 	return fmt.Sprintf("%d:%d", h.WinsA, h.WinsB)
 }
 
-func stakesLines(games []domain.GameRecord, active map[int64]bool, names map[int64]string, aID, bID int64) []string {
-	rs := domain.ComputeRatings(games, active)
+func stakesLines(games []domain.GameRecord, active map[int64]bool, names map[int64]string, aID, bID int64, speed domain.SpeedCategory) []string {
+	rsOverall := domain.ComputeRatings(games, active)
+	rs := domain.ComputeRatingsBySpeed(games, active, speed)
 	belt := domain.ComputeBelt(games, active)
 	h2h := domain.ComputeH2H(games, aID, bID)
 
@@ -173,29 +174,26 @@ func stakesLines(games []domain.GameRecord, active map[int64]bool, names map[int
 			}
 			lines = append(lines, fmt.Sprintf("🥋 <b>Бой за Пояс</b> · чемпион: <b>%s</b>%s", esc(names[belt.HolderID]), def))
 		}
-	case rs.CrownID != 0 && (rs.CrownID == aID || rs.CrownID == bID):
-		// Check if challenger can take the crown in this game.
-		leaderR, challR, challGain := ra, rb, st.BlackWin
-		if rs.CrownID == bID {
-			leaderR, challR, challGain = rb, ra, st.WhiteWin
-		}
-		leaderLoss := st.WhiteLoss
-		if rs.CrownID == bID {
-			leaderLoss = st.BlackLoss
+	case rsOverall.CrownID != 0 && (rsOverall.CrownID == aID || rsOverall.CrownID == bID):
+		// Check if challenger can take the overall crown in this game.
+		rAAll, gAAll := rsOverall.RatingOf(aID)
+		rBAll, gBAll := rsOverall.RatingOf(bID)
+		stAll := domain.MatchStakes(rAAll, rBAll, gAAll, gBAll)
+		leaderR, challR, challGain, leaderLoss := rAAll, rBAll, stAll.BlackWin, stAll.WhiteLoss
+		if rsOverall.CrownID == bID {
+			leaderR, challR, challGain, leaderLoss = rBAll, rAAll, stAll.WhiteWin, stAll.BlackLoss
 		}
 		if challR+challGain > leaderR+leaderLoss {
 			lines = append(lines, "👑 <b>На кону корона ELO</b>")
 		}
 	default:
-		// Streak hunt?
-		if pr := rs.ByPlayer[aID]; pr != nil && pr.Streak >= domain.StreakHighlightMin {
+		if pr := rsOverall.ByPlayer[aID]; pr != nil && pr.Streak >= domain.StreakHighlightMin {
 			lines = append(lines, fmt.Sprintf("🔥 Охота на серию: <b>%s</b> (%d подряд)", esc(names[aID]), pr.Streak))
-		} else if pr := rs.ByPlayer[bID]; pr != nil && pr.Streak >= domain.StreakHighlightMin {
+		} else if pr := rsOverall.ByPlayer[bID]; pr != nil && pr.Streak >= domain.StreakHighlightMin {
 			lines = append(lines, fmt.Sprintf("🔥 Охота на серию: <b>%s</b> (%d подряд)", esc(names[bID]), pr.Streak))
 		}
 	}
 
-	// H2H + ELO stakes line.
 	h2hPart := "Первая встреча"
 	if h2h.Total() > 0 {
 		h2hPart = fmt.Sprintf("H2H %s", formatH2HScore(h2h))
@@ -203,7 +201,11 @@ func stakesLines(games []domain.GameRecord, active map[int64]bool, names map[int
 			h2hPart += fmt.Sprintf(" (серия %d за %s)", h2h.StreakLen, esc(names[h2h.StreakOwnerID]))
 		}
 	}
-	lines = append(lines, fmt.Sprintf("⚖️ %s · ELO %s: %s / %s", h2hPart, esc(names[aID]), signedDelta(st.WhiteWin), signedDelta(st.WhiteLoss)))
+	poolName := "ELO"
+	if speed != "" && speed != domain.SpeedAll {
+		poolName = speed.Label() + " ELO"
+	}
+	lines = append(lines, fmt.Sprintf("⚖️ %s · %s %s: %s / %s", h2hPart, poolName, esc(names[aID]), signedDelta(st.WhiteWin), signedDelta(st.WhiteLoss)))
 	return lines
 }
 
@@ -221,11 +223,15 @@ func formatResultPost(g *storage.Game, white, black storage.Player, drama domain
 		bMark = " 🏆"
 	}
 
+	poolLabel := ""
+	if drama.Speed != "" && drama.Speed != domain.SpeedAll {
+		poolLabel = drama.Speed.Label() + " "
+	}
 	fmt.Fprintf(&sb, "♟ <b>Партия #%d</b> · %s\n\n", g.ID, esc(tcDisplay(g.TimeControl)))
-	fmt.Fprintf(&sb, "⬜ <b>%s</b>%s  (<code>%d</code>, %s)\n",
-		esc(white.DisplayName), wMark, drama.WhiteAfter, signedDelta(drama.WhiteDelta))
-	fmt.Fprintf(&sb, "⬛ <b>%s</b>%s  (<code>%d</code>, %s)\n",
-		esc(black.DisplayName), bMark, drama.BlackAfter, signedDelta(drama.BlackDelta))
+	fmt.Fprintf(&sb, "⬜ <b>%s</b>%s  (%s<code>%d</code>, %s)\n",
+		esc(white.DisplayName), wMark, poolLabel, drama.WhiteAfter, signedDelta(drama.WhiteDelta))
+	fmt.Fprintf(&sb, "⬛ <b>%s</b>%s  (%s<code>%d</code>, %s)\n",
+		esc(black.DisplayName), bMark, poolLabel, drama.BlackAfter, signedDelta(drama.BlackDelta))
 	fmt.Fprintf(&sb, "\n<b>Счёт %s</b> · %s", score, esc(terminationLabel(g.Termination, g.MovesCount, g.Result)))
 	if g.Opening != "" {
 		fmt.Fprintf(&sb, "\n📖 %s", esc(g.Opening))

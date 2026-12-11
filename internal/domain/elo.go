@@ -272,6 +272,40 @@ func (rs RatingState) RankOf(playerID int64) int {
 	return 0
 }
 
+// FilterGamesBySpeed returns games belonging to speed (or all games if speed is SpeedAll or empty).
+func FilterGamesBySpeed(games []GameRecord, speed SpeedCategory) []GameRecord {
+	if speed == "" || speed == SpeedAll {
+		return games
+	}
+	out := make([]GameRecord, 0, len(games))
+	for _, g := range games {
+		if SpeedOfTimeControl(g.TimeControl) == speed {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// ComputeRatingsBySpeed replays only games in the requested speed pool (Bullet/Blitz/Rapid/Classical/OTB/All).
+func ComputeRatingsBySpeed(games []GameRecord, active map[int64]bool, speed SpeedCategory) RatingState {
+	return ComputeRatings(FilterGamesBySpeed(games, speed), active)
+}
+
+// ActiveSpeedCategories returns speed pools that have at least one completed game, in display order.
+func ActiveSpeedCategories(games []GameRecord) []SpeedCategory {
+	present := make(map[SpeedCategory]bool)
+	for _, g := range games {
+		present[SpeedOfTimeControl(g.TimeControl)] = true
+	}
+	var out []SpeedCategory
+	for _, s := range AllSpeedCategories {
+		if present[s] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // PodiumChanges detects who newly entered the top-3 on the ladder (requires at least 4 players on ladder to be meaningful).
 func PodiumChanges(prev, cur RatingState) (enteredTop3 []int64) {
 	if len(cur.Ladder) < 4 {

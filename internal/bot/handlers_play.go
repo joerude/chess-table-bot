@@ -171,7 +171,7 @@ func (b *Bot) buildPlayHub(chatID, callerID int64, tcCode string, showExtra bool
 				lbl = "• " + lbl + " •"
 			}
 			btn := mk.Data(lbl, cbPlayHub, fmt.Sprintf("%d:%s:0", callerID, tc.Code))
-			if i < 3 {
+			if i < 4 {
 				extraRow1 = append(extraRow1, btn)
 			} else {
 				extraRow2 = append(extraRow2, btn)
@@ -233,21 +233,23 @@ func (b *Bot) onPlayOpenCB(c tele.Context) error {
 		return b.ephemeral(c, "Не удалось создать открытый вызов.")
 	}
 
+	speed := domain.SpeedOfTimeControl(tcCode)
 	games, _ := b.st.CompletedDomainGames(chat.ChatID)
 	_, active, _ := b.st.PlayerMap(chat.ChatID)
-	rs := domain.ComputeRatings(games, active)
+	rs := domain.ComputeRatingsBySpeed(games, active, speed)
+	rsAll := domain.ComputeRatings(games, active)
 	belt := domain.ComputeBelt(games, active)
 	r, _ := rs.RatingOf(caller.ID)
 
 	extra := ""
 	if belt.HolderID == caller.ID {
 		extra = "\n🥋 <b>На кону Пояс чемпиона</b>"
-	} else if rs.CrownID == caller.ID {
+	} else if rsAll.CrownID == caller.ID {
 		extra = "\n👑 <b>Вызов от лидера рейтинга</b>"
 	}
 
-	text := fmt.Sprintf("♟ <b>Открытый вызов</b> · %s\n\n<b>%s</b> (ELO %d) ждёт соперника%s\n\nКто первый нажмёт «Принять» — сразу получает ссылку Lichess.",
-		esc(tcDisplay(tcCode)), esc(caller.DisplayName), r, extra)
+	text := fmt.Sprintf("♟ <b>Открытый вызов</b> · %s\n\n<b>%s</b> (%s ELO %d) ждёт соперника%s\n\nКто первый нажмёт «Принять» — сразу получает ссылку Lichess.",
+		esc(tcDisplay(tcCode)), esc(caller.DisplayName), speed.Label(), r, extra)
 
 	mk := &tele.ReplyMarkup{}
 	mk.Inline(mk.Row(
@@ -366,7 +368,7 @@ func (b *Bot) sendTargetedChallengeWithTag(c tele.Context, chat *storage.Chat, c
 	if headerTag != "" {
 		title = fmt.Sprintf("<b>%s</b>", esc(headerTag))
 	}
-	stakes := stakesLines(games, active, names, caller.ID, opp.ID)
+	stakes := stakesLines(games, active, names, caller.ID, opp.ID, domain.SpeedOfTimeControl(tcCode))
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s · %s\n\n", title, esc(tcDisplay(tcCode)))
@@ -481,7 +483,9 @@ func (b *Bot) publishActiveMatchCard(chat *storage.Chat, g *storage.Game, white,
 		names[id] = p.DisplayName
 	}
 
-	rs := domain.ComputeRatings(games, active)
+	speed := domain.SpeedOfTimeControl(g.TimeControl)
+	rs := domain.ComputeRatingsBySpeed(games, active, speed)
+	rsAll := domain.ComputeRatings(games, active)
 	belt := domain.ComputeBelt(games, active)
 	h2h := domain.ComputeH2H(games, white.ID, black.ID)
 	rw, gw := rs.RatingOf(white.ID)
@@ -534,9 +538,12 @@ func (b *Bot) publishActiveMatchCard(chat *storage.Chat, g *storage.Game, white,
 			} else {
 				titleNote = "Бой за пояс"
 			}
-		} else if rs.CrownID == white.ID || rs.CrownID == black.ID {
-			if (rs.CrownID == white.ID && rb+st.BlackWin > rw+st.WhiteLoss) ||
-				(rs.CrownID == black.ID && rw+st.WhiteWin > rb+st.BlackLoss) {
+		} else if rsAll.CrownID == white.ID || rsAll.CrownID == black.ID {
+			rwAll, gwAll := rsAll.RatingOf(white.ID)
+			rbAll, gbAll := rsAll.RatingOf(black.ID)
+			stAll := domain.MatchStakes(rwAll, rbAll, gwAll, gbAll)
+			if (rsAll.CrownID == white.ID && rbAll+stAll.BlackWin > rwAll+stAll.WhiteLoss) ||
+				(rsAll.CrownID == black.ID && rwAll+stAll.WhiteWin > rbAll+stAll.BlackLoss) {
 				titleFight = true
 				titleNote = "Бой за корону ELO"
 			}
@@ -552,12 +559,12 @@ func (b *Bot) publishActiveMatchCard(chat *storage.Chat, g *storage.Game, white,
 			White: card.Side{
 				Name: white.DisplayName, LichessNick: white.LichessNick,
 				Rating: rw, WinDelta: st.WhiteWin, LossDelta: st.WhiteLoss,
-				HasCrown: rs.CrownID == white.ID, HasBelt: belt.HolderID == white.ID,
+				HasCrown: rsAll.CrownID == white.ID, HasBelt: belt.HolderID == white.ID,
 			},
 			Black: card.Side{
 				Name: black.DisplayName, LichessNick: black.LichessNick,
 				Rating: rb, WinDelta: st.BlackWin, LossDelta: st.BlackLoss,
-				HasCrown: rs.CrownID == black.ID, HasBelt: belt.HolderID == black.ID,
+				HasCrown: rsAll.CrownID == black.ID, HasBelt: belt.HolderID == black.ID,
 			},
 			WinsW:       h2h.WinsA,
 			Draws:       h2h.Draws,

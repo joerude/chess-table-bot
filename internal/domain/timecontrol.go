@@ -6,12 +6,114 @@ import (
 	"strings"
 )
 
+// SpeedCategory groups time controls into standard chess rating pools.
+type SpeedCategory string
+
+const (
+	SpeedAll       SpeedCategory = "all"
+	SpeedBullet    SpeedCategory = "bullet"
+	SpeedBlitz     SpeedCategory = "blitz"
+	SpeedRapid     SpeedCategory = "rapid"
+	SpeedClassical SpeedCategory = "classical"
+	SpeedOTB       SpeedCategory = "otb"
+)
+
+// AllSpeedCategories lists per-type rating categories in display order.
+var AllSpeedCategories = []SpeedCategory{
+	SpeedBullet,
+	SpeedBlitz,
+	SpeedRapid,
+	SpeedClassical,
+	SpeedOTB,
+}
+
+// Label returns the Russian display name for a speed category.
+func (s SpeedCategory) Label() string {
+	switch s {
+	case SpeedBullet:
+		return "Пуля"
+	case SpeedBlitz:
+		return "Блиц"
+	case SpeedRapid:
+		return "Рапид"
+	case SpeedClassical:
+		return "Классика"
+	case SpeedOTB:
+		return "Офис"
+	default:
+		return "Общий"
+	}
+}
+
+// Emoji returns a concise icon for Telegram labels.
+func (s SpeedCategory) Emoji() string {
+	switch s {
+	case SpeedBullet:
+		return "⚡"
+	case SpeedBlitz:
+		return "🔥"
+	case SpeedRapid:
+		return "⏱"
+	case SpeedClassical:
+		return "🏛"
+	case SpeedOTB:
+		return "♟"
+	default:
+		return "🏆"
+	}
+}
+
+// ParseSpeedCategory parses user input ("bullet", "пуля", "blitz", "блиц", "rapid", "рапид", etc.).
+func ParseSpeedCategory(raw string) (SpeedCategory, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "all", "общий", "все":
+		return SpeedAll, true
+	case "bullet", "пуля":
+		return SpeedBullet, true
+	case "blitz", "блиц":
+		return SpeedBlitz, true
+	case "rapid", "рапид":
+		return SpeedRapid, true
+	case "classical", "classic", "классика", "unlimited":
+		return SpeedClassical, true
+	case "otb", "офис", "доска":
+		return SpeedOTB, true
+	default:
+		return "", false
+	}
+}
+
+// SpeedOfTimeControl maps any time control code ("1+0", "5+0", "10+0", "OTB", "unlimited") to its rating pool.
+func SpeedOfTimeControl(code string) SpeedCategory {
+	tc, ok := ParseTimeControl(code)
+	if !ok {
+		return SpeedBlitz
+	}
+	if tc.Code == "OTB" {
+		return SpeedOTB
+	}
+	if tc.LimitSecs <= 0 {
+		return SpeedClassical
+	}
+	est := tc.LimitSecs + 40*tc.IncSecs
+	switch {
+	case est < 180:
+		return SpeedBullet
+	case est < 480:
+		return SpeedBlitz
+	case est < 1500:
+		return SpeedRapid
+	default:
+		return SpeedClassical
+	}
+}
+
 // TimeControl defines a chess clock preset.
 type TimeControl struct {
 	Code      string // canonical code: "3+2", "5+0", "10+0", "unlimited", "OTB"
 	LimitSecs int    // initial time per player in seconds (0 = unlimited/OTB)
 	IncSecs   int    // increment per move in seconds
-	Category  string // Russian category label: "Блиц", "Рапид", "Без часов", "Офис"
+	Category  string // Russian category label: "Пуля", "Блиц", "Рапид", "Без часов", "Офис"
 	Primary   bool   // shown directly in the 1-tap /play bar
 }
 
@@ -23,6 +125,8 @@ var (
 	}
 
 	ExtraTimeControls = []TimeControl{
+		{Code: "1+0", LimitSecs: 60, IncSecs: 0, Category: "Пуля"},
+		{Code: "2+1", LimitSecs: 120, IncSecs: 1, Category: "Пуля"},
 		{Code: "3+0", LimitSecs: 180, IncSecs: 0, Category: "Блиц"},
 		{Code: "5+3", LimitSecs: 300, IncSecs: 3, Category: "Блиц"},
 		{Code: "10+5", LimitSecs: 600, IncSecs: 5, Category: "Рапид"},
@@ -70,6 +174,8 @@ func ParseTimeControl(raw string) (TimeControl, bool) {
 		return TimeControl{}, false
 	}
 	switch s {
+	case "bullet", "пуля", "1":
+		return ExtraTimeControls[0], true
 	case "blitz", "блиц":
 		return PrimaryTimeControls[1], true
 	case "rapid", "рапид", "10":
@@ -79,7 +185,7 @@ func ParseTimeControl(raw string) (TimeControl, bool) {
 	case "3":
 		return PrimaryTimeControls[0], true
 	case "unlimited", "inf", "∞", "безчасов":
-		return ExtraTimeControls[4], true
+		return ExtraTimeControls[len(ExtraTimeControls)-1], true
 	case "otb", "офис", "доска":
 		return TimeControl{Code: "OTB", Category: "Офис"}, true
 	}

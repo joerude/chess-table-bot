@@ -317,6 +317,19 @@
     .w-md { width: 136px; }
     .w-lg { width: 160px; }
     .settings-card { max-width: 520px; }
+    .speed-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; }
+    .speed-link {
+      padding: 4px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-2);
+      text-decoration: none;
+      border: 1px solid transparent;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .speed-link:hover { background: var(--raised); color: var(--ink); }
+    .speed-link.active { background: var(--raised); color: var(--ink); border-color: var(--hairline); }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -393,7 +406,12 @@
 
     <div class="split-grid">
       <div class="card mb-0">
-        <h2>Рейтинг ELO</h2>
+        <h2>Рейтинг ELO: {{.SpeedLabel}}</h2>
+        <div class="speed-bar">
+          {{range .SpeedTabs}}
+          <a href="/?chat={{$.ChatID}}&speed={{.Code}}" class="speed-link {{if .Active}}active{{end}}">{{.Label}}</a>
+          {{end}}
+        </div>
         {{if .Ladder}}
         <div class="table-wrap">
           <table>
